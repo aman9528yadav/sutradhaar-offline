@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'apna_khata/apna_khata_screen.dart' show ApnaKhataScreen;
@@ -11,7 +12,9 @@ import 'dashboard/sutradhaar_part1.dart';
 import 'dashboard/sutradhaar_part2.dart';
 import 'date_calc/date_calc_screen.dart' show DateCalcScreen;
 import 'habit/modals_and_main.dart' show HabitHubApp;
-import 'history/history_screen.dart' show HistoryScreen;
+import 'history/models/history_item.dart' show HistoryToolType;
+import 'history/screens/history_screen.dart' show HistoryScreen;
+import 'history/state/history_controller.dart' show HistoryController;
 import 'mandi/main.dart' show MandiScreen;
 import 'notes/main.dart' show NotesScreen;
 import 'notifications/app_notification_hub.dart';
@@ -44,7 +47,25 @@ class _DashboardScreenState extends State<DashboardScreen> {
   @override
   void initState() {
     super.initState();
-    _bentoCtrl = SutradhaarController(onLaunchTool: _openRealTool);
+    _bentoCtrl = SutradhaarController(
+      onLaunchTool: _openRealTool,
+      onAddCalendarEvent: (dateIso, title, time, cat) {
+        widget.controller.saveEvent(
+          title: title,
+          date: dateIso,
+          startTime: time,
+          endTime: time,
+          category: cat,
+          colorId: 'indigo',
+          location: '',
+          notes: '',
+          recurrence: 'none',
+          reminder: '15m',
+          repeatWeekdays: const [],
+        );
+        _syncLive();
+      },
+    );
     _syncLive();
     _notifSub = AppNotificationHub.instance.onNotificationTap.listen(_handleNotificationPayload);
     AppNotificationHub.instance.getInitialPayload().then((payload) {
@@ -125,7 +146,34 @@ class _DashboardScreenState extends State<DashboardScreen> {
       case 'datecalc':
         _openWidget(DateCalcScreen(darkMode: dark));
       case 'history':
-        _openWidget(const HistoryScreen());
+        _openWidget(
+          HistoryScreen(
+            controller: HistoryController(),
+            onReuseInTool: (item) {
+              final copyText = item.expression ?? item.fromValue ?? item.query ?? item.payload ?? item.presetName ?? '';
+              if (copyText.isNotEmpty) {
+                Clipboard.setData(ClipboardData(text: copyText));
+              }
+              Navigator.of(context).pop();
+              switch (item.type) {
+                case HistoryToolType.calculator:
+                  _openRealTool('calculator', tool);
+                case HistoryToolType.converter:
+                  _openRealTool('converter', tool);
+                case HistoryToolType.timer:
+                  _openRealTool('timer', tool);
+                case HistoryToolType.stopwatch:
+                  _openRealTool('stopwatch', tool);
+                case HistoryToolType.datecalc:
+                  _openRealTool('datecalc', tool);
+                case HistoryToolType.qrcode:
+                  _openRealTool('qr', tool);
+                case HistoryToolType.all:
+                  break;
+              }
+            },
+          ),
+        );
       case 'notes':
         _openWidget(NotesScreen(darkMode: dark));
       case 'habits':
@@ -271,7 +319,15 @@ class _SutradhaarShellViewState extends State<_SutradhaarShellView> {
               bottom: 84,
               right: 14,
               child: KineticLimeButton(
-                onTap: () => c.launchToolById('copilot'),
+                onTap: () => _showComingSoonSheet(
+                  context,
+                  t,
+                  title: 'AI Copilot Chat',
+                  subtitle: 'Conversational assistant across all your Sutradhaar tools is coming soon.',
+                  icon: LucideIcons.messageSquare,
+                  fallbackIcon: Icons.chat_bubble_rounded,
+                  accent: t.accentLime,
+                ),
                 padding: const EdgeInsets.all(12),
                 borderRadius: BorderRadius.circular(18),
                 child: const SutradhaarGlyph(
@@ -337,7 +393,15 @@ class _TopHeader extends StatelessWidget {
       ),
       child: Row(
         children: [
-          const SutradhaarEmblem(outerSize: 36, innerSize: 20),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(11),
+            child: Image.asset(
+              'sutradhaar-icon-light-1024x1024.png',
+              width: 36,
+              height: 36,
+              fit: BoxFit.cover,
+            ),
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -392,7 +456,15 @@ class _TopHeader extends StatelessWidget {
           _HeaderBtn(
             tokens: t,
             active: false,
-            onTap: c.openNotifications,
+            onTap: () => _showComingSoonSheet(
+              context,
+              t,
+              title: 'Smart Notifications',
+              subtitle: 'Real-time alerts, reminders & daily digests are coming soon.',
+              icon: LucideIcons.bell,
+              fallbackIcon: Icons.notifications_rounded,
+              accent: t.accentAmber,
+            ),
             child: Stack(
               clipBehavior: Clip.none,
               children: [
@@ -663,31 +735,44 @@ class _ProTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = controller.tokens;
-    return BentoCard(
+    return Column(
       key: const ValueKey('tab-pro'),
-      tokens: t,
-      padding: const EdgeInsets.all(20),
-      radius: 26,
-      customGradient: t.heroGradient,
-      customBorder: t.heroBorder,
-      child: Column(
-        children: [
-          SutradhaarGlyph(
-            lucideIcon: LucideIcons.crown,
-            fallbackIcon: Icons.workspace_premium_rounded,
-            size: 40,
-            color: t.accentAmber,
+      children: [
+        BentoCard(
+          tokens: t,
+          padding: const EdgeInsets.all(20),
+          radius: 26,
+          customGradient: t.heroGradient,
+          customBorder: t.heroBorder,
+          child: Column(
+            children: [
+              SutradhaarGlyph(
+                lucideIcon: LucideIcons.crown,
+                fallbackIcon: Icons.workspace_premium_rounded,
+                size: 40,
+                color: t.accentAmber,
+              ),
+              const SizedBox(height: 10),
+              Text('Sutradhaar Pro', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: t.textPrimary)),
+              const SizedBox(height: 4),
+              Text(
+                'Architectural Bento Workspace • ${kAllSutradhaarTools.length} Connected Tools',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12, color: t.textSecondary),
+              ),
+            ],
           ),
-          const SizedBox(height: 10),
-          Text('Sutradhaar Pro', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: t.textPrimary)),
-          const SizedBox(height: 4),
-          Text(
-            'Architectural Bento Workspace • ${kAllSutradhaarTools.length} Connected Tools',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 12, color: t.textSecondary),
-          ),
-        ],
-      ),
+        ),
+        const SizedBox(height: 12),
+        _ComingSoonBanner(
+          tokens: t,
+          title: 'Pro Membership',
+          subtitle: 'Cloud sync, unlimited history & exclusive themes are coming soon.',
+          icon: LucideIcons.sparkles,
+          fallbackIcon: Icons.auto_awesome_rounded,
+          accent: t.accentAmber,
+        ),
+      ],
     );
   }
 }
@@ -699,43 +784,56 @@ class _ProfileTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = controller.tokens;
-    return BentoCard(
+    return Column(
       key: const ValueKey('tab-profile'),
-      tokens: t,
-      padding: const EdgeInsets.all(18),
-      radius: 26,
-      child: Row(
-        children: [
-          Container(
-            width: 54,
-            height: 54,
-            padding: const EdgeInsets.all(1.5),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              gradient: const LinearGradient(colors: [Color(0xFFA3E635), Color(0xFF38BDF8)]),
-            ),
-            child: Container(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(14.5),
-                color: t.isDark ? const Color(0xFF090B10) : Colors.white,
+      children: [
+        BentoCard(
+          tokens: t,
+          padding: const EdgeInsets.all(18),
+          radius: 26,
+          child: Row(
+            children: [
+              Container(
+                width: 54,
+                height: 54,
+                padding: const EdgeInsets.all(1.5),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  gradient: const LinearGradient(colors: [Color(0xFFA3E635), Color(0xFF38BDF8)]),
+                ),
+                child: Container(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(14.5),
+                    color: t.isDark ? const Color(0xFF090B10) : Colors.white,
+                  ),
+                  alignment: Alignment.center,
+                  child: Text('AY', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: t.accentLime)),
+                ),
               ),
-              alignment: Alignment.center,
-              child: Text('AY', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: t.accentLime)),
-            ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Aman Yadav', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: t.textPrimary)),
+                    const SizedBox(height: 4),
+                    Text('Built with ❤️ by Aman Yadav', style: TextStyle(fontSize: 12, color: t.textSecondary)),
+                  ],
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Aman Yadav', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: t.textPrimary)),
-                const SizedBox(height: 4),
-                Text('Built with ❤️ by Aman Yadav', style: TextStyle(fontSize: 12, color: t.textSecondary)),
-              ],
-            ),
-          ),
-        ],
-      ),
+        ),
+        const SizedBox(height: 12),
+        _ComingSoonBanner(
+          tokens: t,
+          title: 'Profile & Cloud Backup',
+          subtitle: 'Account sync, badges & personal stats are coming soon.',
+          icon: LucideIcons.userCheck,
+          fallbackIcon: Icons.person_outline_rounded,
+          accent: t.accentCyan,
+        ),
+      ],
     );
   }
 }
@@ -748,23 +846,178 @@ class _SettingsTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = controller;
     final t = c.tokens;
-    return BentoCard(
+    return Column(
       key: const ValueKey('tab-settings'),
-      tokens: t,
-      padding: const EdgeInsets.all(14),
-      radius: 24,
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              t.isDark ? 'Midnight Graphite & Lime' : 'Architectural Ceramic Light',
-              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: t.textPrimary),
-            ),
+      children: [
+        BentoCard(
+          tokens: t,
+          padding: const EdgeInsets.all(14),
+          radius: 24,
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  t.isDark ? 'Midnight Graphite & Lime' : 'Architectural Ceramic Light',
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: t.textPrimary),
+                ),
+              ),
+              Switch(
+                value: t.isDark,
+                activeThumbColor: const Color(0xFFA3E635),
+                onChanged: (_) => c.toggleTheme(),
+              ),
+            ],
           ),
-          Switch(
-            value: t.isDark,
-            activeThumbColor: const Color(0xFFA3E635),
-            onChanged: (_) => c.toggleTheme(),
+        ),
+        const SizedBox(height: 12),
+        _ComingSoonBanner(
+          tokens: t,
+          title: 'Advanced Settings',
+          subtitle: 'Custom shortcuts, export preferences & notifications are coming soon.',
+          icon: LucideIcons.slidersHorizontal,
+          fallbackIcon: Icons.tune_rounded,
+          accent: t.accentLime,
+        ),
+      ],
+    );
+  }
+}
+
+void _showComingSoonSheet(
+  BuildContext context,
+  dynamic t, {
+  required String title,
+  required String subtitle,
+  required IconData icon,
+  required IconData fallbackIcon,
+  required Color accent,
+}) {
+  showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: Colors.transparent,
+    builder: (ctx) => Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+      child: _ComingSoonBanner(
+        tokens: t,
+        title: title,
+        subtitle: subtitle,
+        icon: icon,
+        fallbackIcon: fallbackIcon,
+        accent: accent,
+        onClose: () => Navigator.of(ctx).pop(),
+      ),
+    ),
+  );
+}
+
+class _ComingSoonBanner extends StatelessWidget {
+  final dynamic tokens;
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final IconData fallbackIcon;
+  final Color accent;
+  final VoidCallback? onClose;
+
+  const _ComingSoonBanner({
+    required this.tokens,
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.fallbackIcon,
+    required this.accent,
+    this.onClose,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final t = tokens;
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            accent.withValues(alpha: t.isDark ? 0.16 : 0.12),
+            t.surface,
+          ],
+        ),
+        border: Border.all(color: accent.withValues(alpha: 0.45), width: 1.2),
+        boxShadow: [
+          BoxShadow(
+            color: accent.withValues(alpha: 0.12),
+            blurRadius: 18,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                alignment: Alignment.center,
+                child: SutradhaarGlyph(
+                  lucideIcon: icon,
+                  fallbackIcon: fallbackIcon,
+                  size: 20,
+                  color: accent,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: accent.withValues(alpha: 0.18),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        'COMING SOON',
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.9,
+                          color: accent,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: t.textPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (onClose != null)
+                IconButton(
+                  onPressed: onClose,
+                  icon: Icon(Icons.close_rounded, size: 18, color: t.textSecondary),
+                  visualDensity: VisualDensity.compact,
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            subtitle,
+            style: TextStyle(fontSize: 12.5, height: 1.4, color: t.textSecondary),
           ),
         ],
       ),

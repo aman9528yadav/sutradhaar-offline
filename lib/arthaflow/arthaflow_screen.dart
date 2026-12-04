@@ -4819,7 +4819,7 @@ class _HeroMetricTile extends StatelessWidget {
               children: [
                 AppIcon(icon, size: 13, color: labelColor),
                 const SizedBox(width: 4),
-                Text(label, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: labelColor)),
+                Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: labelColor))),
               ],
             ),
             const SizedBox(height: 4),

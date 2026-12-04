@@ -7,17 +7,46 @@ import '../theme/pocket_theme.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/emi_donut_chart.dart';
 
-class EmiView extends StatelessWidget {
+class EmiView extends StatefulWidget {
   final PocketCalcController controller;
 
   const EmiView({super.key, required this.controller});
 
   @override
+  State<EmiView> createState() => _EmiViewState();
+}
+
+class _EmiViewState extends State<EmiView> {
+  bool _isFlatRate = false;
+
+  @override
   Widget build(BuildContext context) {
+    final controller = widget.controller;
     final tokens = context.tokens;
     final currency = controller.currency;
-    final res = controller.emiResult;
+    final baseRes = controller.emiResult;
     final isYears = controller.tenureUnit == TenureUnit.years;
+    final p = double.tryParse(controller.loanPrincipal) ?? CalcEngine.sampleLoanPrincipal;
+    final r = double.tryParse(controller.loanRate) ?? CalcEngine.sampleLoanRate;
+    final tVal = double.tryParse(controller.loanTenure) ?? (isYears ? 5.0 : 60.0);
+    final months = isYears ? (tVal * 12).round() : tVal.round();
+    final flatInterest = p * (r / 100.0) * (months / 12.0);
+    final flatTotal = p + flatInterest;
+    final flatEmi = months > 0 ? flatTotal / months : 0.0;
+    final res = _isFlatRate
+        ? EmiResult(
+            monthlyEmi: flatEmi,
+            totalInterest: flatInterest,
+            totalPayment: flatTotal,
+            principal: p,
+            totalMonths: months,
+            annualRate: r,
+            principalRatio: flatTotal > 0 ? p / flatTotal : 0.0,
+            interestRatio: flatTotal > 0 ? flatInterest / flatTotal : 0.0,
+            isSamplePreview: baseRes.isSamplePreview,
+            yearlySchedule: baseRes.yearlySchedule,
+          )
+        : baseRes;
 
     return ListView(
       physics: const BouncingScrollPhysics(),
@@ -136,6 +165,26 @@ class EmiView extends StatelessWidget {
                 leadingIcon: LucideIcons.trendingUp,
                 onChanged: controller.setLoanRate,
               ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: ChoiceChip(
+                      label: const Center(child: Text('Reducing Rate')),
+                      selected: !_isFlatRate,
+                      onSelected: (_) => setState(() => _isFlatRate = false),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: ChoiceChip(
+                      label: const Center(child: Text('Flat Rate')),
+                      selected: _isFlatRate,
+                      onSelected: (_) => setState(() => _isFlatRate = true),
+                    ),
+                  ),
+                ],
+              ),
               const SizedBox(height: 12),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
@@ -212,7 +261,7 @@ class EmiView extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        'Yearly Amortization Schedule',
+                        'Monthly Amortization Schedule',
                         style: TextStyle(
                           fontSize: 13.5,
                           fontWeight: FontWeight.w700,
@@ -253,7 +302,7 @@ class EmiView extends StatelessWidget {
                                       MainAxisAlignment.spaceBetween,
                                   children: [
                                     Text(
-                                      'Yr ${row.year}',
+                                      'Mo ${row.year}',
                                       style: TextStyle(
                                         fontSize: 12,
                                         fontWeight: FontWeight.w700,

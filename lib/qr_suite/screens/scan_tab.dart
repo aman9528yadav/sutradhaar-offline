@@ -34,20 +34,17 @@ class _ScanTabState extends State<ScanTab> {
 
   Future<void> _startCamera() async {
     FeedbackHelper.lightTap();
+    _handlingLiveBarcode = false;
     widget.controller.updateField(() {
       widget.controller.cameraError = '';
       widget.controller.cameraActive = true;
     });
-    _handlingLiveBarcode = false;
-    try {
-      await _scannerController.start();
-    } catch (_) {
-      widget.controller.updateField(() {
-        widget.controller.cameraActive = false;
-        widget.controller.cameraError =
-            'Camera access blocked or unavailable. Try From Image or Payload.';
-      });
-    }
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted || !widget.controller.cameraActive) return;
+      try {
+        await _scannerController.start();
+      } catch (_) {}
+    });
   }
 
   Future<void> _stopCamera() async {

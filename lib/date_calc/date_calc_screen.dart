@@ -3143,10 +3143,15 @@ class PrecisionDateField extends StatelessWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              label.toUpperCase(),
-              style: TextStyle(fontSize: 11, color: t.textMuted, letterSpacing: 0.7),
+            Expanded(
+              child: Text(
+                label.toUpperCase(),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 11, color: t.textMuted, letterSpacing: 0.7),
+              ),
             ),
+            const SizedBox(width: 6),
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -4731,7 +4736,15 @@ class _DateCalcHomeScreenState extends State<DateCalcHomeScreen> {
     final t = c.tokens;
     final disableAnim = MediaQuery.disableAnimationsOf(context);
 
-    return Scaffold(
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onHorizontalDragEnd: (details) {
+        if ((details.primaryVelocity ?? 0) > 350) {
+          FeedbackService.selection();
+          Navigator.of(context, rootNavigator: true).maybePop();
+        }
+      },
+      child: Scaffold(
       backgroundColor: t.outerBg,
       body: SafeArea(
         child: Center(
@@ -5182,6 +5195,7 @@ class _DateCalcHomeScreenState extends State<DateCalcHomeScreen> {
           ),
         ),
       ),
+    ),
     );
   }
 

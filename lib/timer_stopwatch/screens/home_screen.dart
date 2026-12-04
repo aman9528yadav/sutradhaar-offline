@@ -390,8 +390,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       physics: const BouncingScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
       children: [
-        Row(
-          children: [
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          physics: const BouncingScrollPhysics(),
+          child: Row(
+            children: [
             Container(
               padding: const EdgeInsets.all(2),
               decoration: BoxDecoration(
@@ -421,7 +424,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                 ],
               ),
             ),
-            const Spacer(),
+            const SizedBox(width: 8),
             if (ctrl.timerStyle == TimerStyle.sequence) ...[
               _UtilityChipButton(
                 tokens: t,
@@ -448,6 +451,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
               onTap: () => setState(() => _activeSheet = 'options'),
             ),
           ],
+        ),
         ),
         if (ctrl.timerStyle == TimerStyle.sequence) ...[
           const SizedBox(height: 8),

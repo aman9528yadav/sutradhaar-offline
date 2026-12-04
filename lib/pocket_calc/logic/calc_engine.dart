@@ -146,8 +146,6 @@ class CalcEngine {
 
     final List<AmortizationYearRow> schedule = [];
     double balance = principal;
-    double yearPrincipal = 0;
-    double yearInterest = 0;
 
     for (int m = 1; m <= totalMonths; m++) {
       final double interestForMonth = monthlyRate > 0 ? balance * monthlyRate : 0.0;
@@ -156,21 +154,15 @@ class CalcEngine {
         principalForMonth = balance;
       }
       balance = math.max(0.0, balance - principalForMonth);
-      yearPrincipal += principalForMonth;
-      yearInterest += interestForMonth;
 
-      if (m % 12 == 0 || m == totalMonths) {
-        schedule.add(
-          AmortizationYearRow(
-            year: ((m - 1) ~/ 12) + 1,
-            principalPaid: yearPrincipal,
-            interestPaid: yearInterest,
-            endingBalance: balance,
-          ),
-        );
-        yearPrincipal = 0;
-        yearInterest = 0;
-      }
+      schedule.add(
+        AmortizationYearRow(
+          year: m,
+          principalPaid: principalForMonth,
+          interestPaid: interestForMonth,
+          endingBalance: balance,
+        ),
+      );
     }
 
     return EmiResult(

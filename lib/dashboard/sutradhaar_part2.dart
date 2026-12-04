@@ -687,11 +687,33 @@ class HabitRingBadge extends StatelessWidget {
           ),
         );
       },
-      child: Text(
-        habit.done ? '✅' : habit.emoji,
-        style: const TextStyle(fontSize: 13),
-      ),
+      child: habit.done
+          ? const Icon(LucideIcons.check, size: 15, color: Color(0xFFA3E635))
+          : _buildHabitCenterIcon(habit.emoji, activeColor),
     );
+  }
+
+  Widget _buildHabitCenterIcon(String iconKey, Color color) {
+    final IconData? mapped = switch (iconKey.toLowerCase()) {
+      'award' || 'trophy' => LucideIcons.award,
+      'yoga' || 'sparkles' || 'meditation' => LucideIcons.sparkles,
+      'droplets' || 'water' || 'hydrate' => LucideIcons.droplets,
+      'book' || 'read' || 'bookopen' => LucideIcons.bookOpen,
+      'dumbbell' || 'workout' || 'fitness' => LucideIcons.dumbbell,
+      'flame' || 'streak' => LucideIcons.flame,
+      'heart' || 'health' => LucideIcons.heart,
+      'sun' || 'morning' => LucideIcons.sun,
+      'moon' || 'sleep' => LucideIcons.moon,
+      'brain' || 'study' => LucideIcons.brain,
+      'target' || 'goal' => LucideIcons.target,
+      'timer' || 'clock' => LucideIcons.timer,
+      'footprints' || 'walk' || 'run' => LucideIcons.footprints,
+      _ => null,
+    };
+    if (mapped != null) {
+      return Icon(mapped, size: 15, color: color);
+    }
+    return Text(iconKey, style: const TextStyle(fontSize: 13));
   }
 }
 
@@ -1346,7 +1368,7 @@ class _HeroCommandDockState extends State<HeroCommandDock> {
                           accentColor: t.accentAmber,
                           lucideIcon: LucideIcons.flame,
                           fallbackIcon: Icons.local_fire_department_rounded,
-                          valueText: '4',
+                          valueText: '${c.habitStreak}',
                           labelText: 'Day Streak',
                           onTap: widget.onScrollToCalendar,
                         ),
@@ -1796,11 +1818,11 @@ class QuickAppsSection extends StatelessWidget {
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             itemCount: pinned.length,
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 4,
               crossAxisSpacing: 8,
               mainAxisSpacing: 10,
-              childAspectRatio: 0.80,
+              mainAxisExtent: c.isCustomizingQuickApps ? 106 : (compact ? 74 : 84),
             ),
             itemBuilder: (context, idx) {
               final tool = pinned[idx];
@@ -2493,28 +2515,6 @@ class _CalendarPanchangEventsSectionState
                   },
                 ),
               ),
-              if (c.todayScrollDirection != null)
-                Positioned(
-                  left: c.todayScrollDirection == 'left' ? 6 : null,
-                  right: c.todayScrollDirection == 'right' ? 6 : null,
-                  child: KineticLimeButton(
-                    onTap: () {
-                      c.selectDateIso(SutradhaarTimelineBuilder.todayIso);
-                      _centerOnIso(SutradhaarTimelineBuilder.todayIso, animate: true);
-                    },
-                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                    borderRadius: BorderRadius.circular(999),
-                    child: Text(
-                      c.todayScrollDirection == 'left' ? '← Today' : 'Today →',
-                      style: const TextStyle(
-                        fontFamily: 'JetBrainsMono',
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFF090B10),
-                      ),
-                    ),
-                  ),
-                ),
             ],
           ),
           const SizedBox(height: 10),

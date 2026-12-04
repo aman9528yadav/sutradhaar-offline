@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../calendar_core.dart' as core;
+import '../history/state/history_controller.dart';
 
 enum ToolCategory {
   all('All'),
@@ -833,8 +834,9 @@ class SutradhaarTimelineBuilder {
 
 class SutradhaarController extends ChangeNotifier {
   final void Function(String toolId, SutradhaarToolItem tool)? onLaunchTool;
+  final void Function(String dateIso, String title, String time, String category)? onAddCalendarEvent;
 
-  SutradhaarController({this.onLaunchTool}) {
+  SutradhaarController({this.onLaunchTool, this.onAddCalendarEvent}) {
     _clockTimer = Timer.periodic(const Duration(seconds: 15), (_) {
       _nowTime = DateTime.now();
       notifyListeners();
@@ -910,12 +912,35 @@ class SutradhaarController extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
 
-      // 1. Calculator count
-      final calcRaw = prefs.getString('sutradhaar_calc_history_v6');
-      if (calcRaw != null && calcRaw.isNotEmpty) {
-        final decoded = jsonDecode(calcRaw);
-        if (decoded is List) _calcLaunchCount = decoded.length;
+      // 0. Pinned Quick Apps & Real App-Open Daily Streak
+      final savedPinned = prefs.getStringList('sutradhaar_pinned_quick_apps_v1');
+      if (savedPinned != null && savedPinned.isNotEmpty) {
+        _pinnedIds = savedPinned;
       }
+      final now = DateTime.now();
+      final todayStr =
+          '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+      final lastOpen = prefs.getString('sutradhaar_last_open_date');
+      int streak = prefs.getInt('sutradhaar_app_streak_count') ?? 1;
+      if (lastOpen != todayStr) {
+        if (lastOpen != null) {
+          final lastDt = DateTime.tryParse(lastOpen);
+          final todayDt = DateTime(now.year, now.month, now.day);
+          if (lastDt != null && todayDt.difference(lastDt).inDays == 1) {
+            streak += 1;
+          } else {
+            streak = 1;
+          }
+        }
+        await prefs.setString('sutradhaar_last_open_date', todayStr);
+        await prefs.setInt('sutradhaar_app_streak_count', streak);
+      }
+      _habitStreak = streak;
+
+      // 1. Total history count across all tools (Calculator, Converter, Timer, Stopwatch, Date Calc, QR)
+      final hc = HistoryController();
+      await hc.loadRealHistory();
+      _calcLaunchCount = hc.allItems.length;
 
       // 2. ArthaFlow (Budget Tracker)
       double bBal = 0;
@@ -1353,7 +1378,13 @@ class SutradhaarController extends ChangeNotifier {
                 badge: 'Vrat / Festival',
                 note: p.lunarMonth,
               )
-            : null,
+            : dayEvts.any((e) => e.category == 'Festival')
+                ? FestivalInfo(
+                    name: dayEvts.firstWhere((e) => e.category == 'Festival').title,
+                    badge: 'Festival',
+                    note: p.lunarMonth,
+                  )
+                : null,
         events: dayEvts,
       ));
     }
@@ -1501,9 +1532,6 @@ class SutradhaarController extends ChangeNotifier {
     }
     if (found == null) return;
     SutradhaarFeedback.medium();
-    if (found.id == 'calculator') {
-      _calcLaunchCount += 1;
-    }
     logActivity(
       found.id,
       customActionLabel ?? 'Launched ${found.name}',
@@ -1571,6 +1599,14 @@ class SutradhaarController extends ChangeNotifier {
       _pinnedIds = [..._pinnedIds, id];
     }
     notifyListeners();
+    _savePinnedIds();
+  }
+
+  Future<void> _savePinnedIds() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList('sutradhaar_pinned_quick_apps_v1', _pinnedIds);
+    } catch (_) {}
   }
 
   void movePinnedTool(int index, int direction) {
@@ -1583,6 +1619,7 @@ class SutradhaarController extends ChangeNotifier {
     copy[target] = tmp;
     _pinnedIds = copy;
     notifyListeners();
+    _savePinnedIds();
   }
 
   void resetPinnedTools() {
@@ -1590,6 +1627,7 @@ class SutradhaarController extends ChangeNotifier {
     _pinnedIds = List<String>.from(kDefaultPinnedToolIds);
     triggerToast('Reset to default 8 Quick Apps', '🔄');
     notifyListeners();
+    _savePinnedIds();
   }
 
   void toggleCustomizingDashboard() {
@@ -1695,6 +1733,7 @@ class SutradhaarController extends ChangeNotifier {
         ),
       );
     _extraEvents[_selectedDateIso] = list;
+    onAddCalendarEvent?.call(_selectedDateIso, title, timeStr, cat);
     logActivity(
       'calendar',
       'Scheduled "$title"',

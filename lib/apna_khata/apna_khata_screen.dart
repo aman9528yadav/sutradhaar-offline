@@ -6251,26 +6251,31 @@ class _ReportsTabBody extends StatelessWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Business Statement',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                    color: t.textPrimary,
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Business Statement',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: t.textPrimary,
+                    ),
                   ),
-                ),
-                Text(
-                  'Receivables, payables & payment modes',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: t.textSecondary.withOpacity(0.75),
+                  Text(
+                    'Receivables, payables & payment modes',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: t.textSecondary.withOpacity(0.75),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
+            const SizedBox(width: 8),
             Container(
               padding: const EdgeInsets.all(2),
               decoration: BoxDecoration(

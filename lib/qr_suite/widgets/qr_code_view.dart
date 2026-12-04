@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
@@ -375,6 +376,22 @@ class QrExportService {
     return byteData?.buffer.asUint8List();
   }
 
+  static Future<bool> saveBytesWithPicker({
+    required Uint8List bytes,
+    required String filename,
+  }) async {
+    try {
+      final String? savedPath = await FilePicker.platform.saveFile(
+        dialogTitle: 'Save QR',
+        fileName: filename,
+        bytes: bytes,
+      );
+      return savedPath != null;
+    } catch (_) {
+      return false;
+    }
+  }
+
   static Future<bool> exportAndShareBytes({
     required Uint8List bytes,
     required String filename,
@@ -426,12 +443,7 @@ class QrExportService {
     if (png == null) return false;
     final String filename =
         'qr-suite-$modeName-${DateTime.now().millisecondsSinceEpoch}.png';
-    return exportAndShareBytes(
-      bytes: png,
-      filename: filename,
-      mimeType: 'image/png',
-      subject: 'QR Suite PNG ($modeName)',
-    );
+    return saveBytesWithPicker(bytes: png, filename: filename);
   }
 
   static Future<bool> exportSvg({
@@ -457,11 +469,9 @@ class QrExportService {
     final Uint8List bytes = Uint8List.fromList(utf8.encode(svg));
     final String filename =
         'qr-suite-$modeName-${DateTime.now().millisecondsSinceEpoch}.svg';
-    return exportAndShareBytes(
+    return saveBytesWithPicker(
       bytes: bytes,
       filename: filename,
-      mimeType: 'image/svg+xml',
-      subject: 'QR Suite Vector SVG ($modeName)',
     );
   }
 
@@ -469,6 +479,24 @@ class QrExportService {
     required String title,
     required String payload,
   }) async {
-    await Share.share('$title\n$payload', subject: 'QR Suite — $title');
+    final Uint8List? png = await renderPngBytes(
+      payload: payload,
+      fgColor: const Color(0xFF0F172A),
+      bgColor: Colors.white,
+      ecLevel: 'M',
+      shape: ModuleShape.square,
+      badge: CenterBadge.none,
+      customBadgeText: '',
+    );
+    if (png != null) {
+      await exportAndShareBytes(
+        bytes: png,
+        filename: 'qr-share-${DateTime.now().millisecondsSinceEpoch}.png',
+        mimeType: 'image/png',
+        subject: '$title\n$payload',
+      );
+    } else {
+      await Share.share('$title\n$payload', subject: 'QR Suite — $title');
+    }
   }
 }

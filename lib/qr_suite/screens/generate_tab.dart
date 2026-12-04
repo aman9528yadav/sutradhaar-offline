@@ -560,7 +560,8 @@ class GenerateTab extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: <Widget>[
-                _sectionHeading(context, 'UPI Payment Details'),
+                Expanded(child: _sectionHeading(context, 'UPI Payment Details')),
+                const SizedBox(width: 6),
                 Row(
                   children: <Widget>[
                     InkWell(

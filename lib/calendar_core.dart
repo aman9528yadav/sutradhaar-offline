@@ -1693,6 +1693,10 @@ class ReminderOption {
 }
 
 const List<ReminderOption> kReminderOptions = [
+  ReminderOption('0m', 'On time'),
+  ReminderOption('1m', '1 min before'),
+  ReminderOption('5m', '5 min before'),
+  ReminderOption('10m', '10 min before'),
   ReminderOption('15m', '15 min before'),
   ReminderOption('1h', '1 hour before'),
   ReminderOption('1d', '1 day before'),
@@ -2662,6 +2666,8 @@ class CalendarController extends ChangeNotifier {
       case '0m':
       case 'at_time':
         return 0;
+      case '1m':
+        return 1;
       case '5m':
         return 5;
       case '10m':
@@ -2673,6 +2679,8 @@ class CalendarController extends ChangeNotifier {
       case '1h':
       case '60m':
         return 60;
+      case '1d':
+        return 1440;
       default:
         return -1; // 'none'
     }

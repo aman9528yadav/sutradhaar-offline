@@ -373,63 +373,7 @@ class _SutradhaarSplashScreenState extends State<SutradhaarSplashScreen>
                                               color: SutradhaarTokens.amber300_80,
                                             ),
                                           )
-                                        : GestureDetector(
-                                            onTapDown: (_) => setState(
-                                                () => _isReplayPressed = true),
-                                            onTapUp: (_) {
-                                              setState(() =>
-                                                  _isReplayPressed = false);
-                                              _handleReplay();
-                                            },
-                                            onTapCancel: () => setState(
-                                                () => _isReplayPressed = false),
-                                            child: AnimatedScale(
-                                              scale:
-                                                  _isReplayPressed ? 0.95 : 1.0,
-                                              duration: const Duration(
-                                                  milliseconds: 100),
-                                              child: Container(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                  horizontal: 14.0,
-                                                  vertical: 5.0,
-                                                ),
-                                                decoration: BoxDecoration(
-                                                  color: SutradhaarTokens
-                                                      .surfaceGlass,
-                                                  borderRadius:
-                                                      BorderRadius.circular(999),
-                                                  border: Border.all(
-                                                    color: SutradhaarTokens
-                                                        .borderSubtle,
-                                                    width: 1.0,
-                                                  ),
-                                                ),
-                                                child: const Row(
-                                                  mainAxisSize:
-                                                      MainAxisSize.min,
-                                                  children: [
-                                                    SafeRotateCcwIcon(
-                                                      size: 13.0,
-                                                      color: SutradhaarTokens
-                                                          .amber300,
-                                                    ),
-                                                    SizedBox(width: 6.0),
-                                                    Text(
-                                                      'Replay Animation',
-                                                      style: TextStyle(
-                                                        fontSize: 11.5,
-                                                        fontWeight:
-                                                            FontWeight.w500,
-                                                        color: SutradhaarTokens
-                                                            .amber200,
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                            ),
-                                          ),
+                                        : const SizedBox.shrink(),
                                   ),
                                 ),
                               ],

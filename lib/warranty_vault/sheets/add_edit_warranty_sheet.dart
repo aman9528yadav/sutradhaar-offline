@@ -216,25 +216,28 @@ class _AddEditWarrantySheetState extends State<AddEditWarrantySheet> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: <Widget>[
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Text(
-                            widget.initialItem != null
-                                ? 'Edit Warranty'
-                                : 'Add New Warranty',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                              color: t.textPrimary,
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              widget.initialItem != null
+                                  ? 'Edit Warranty'
+                                  : 'Add New Warranty',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                                color: t.textPrimary,
+                              ),
                             ),
-                          ),
-                          Text(
-                            'Auto-calculates expiration date & supports receipt upload',
-                            style: TextStyle(fontSize: 11, color: t.textMuted),
-                          ),
-                        ],
+                            Text(
+                              'Auto-calculates expiration date & supports receipt upload',
+                              style: TextStyle(fontSize: 11, color: t.textMuted),
+                            ),
+                          ],
+                        ),
                       ),
+                      const SizedBox(width: 8),
                       GestureDetector(
                         onTap: () => widget.onEvent(const CloseFormEvent()),
                         child: Container(

@@ -1551,7 +1551,125 @@ class CalculatorController extends ChangeNotifier {
     return pos;
   }
 
-  double get availableBalance => BalanceCalculator.availableBalance(_budgetTransactions);
+  double get availableBalance {
+    if (_arthaAccounts.isNotEmpty) {
+      final acc = _arthaAccounts.firstWhere(
+        (a) => a['id'] == _selectedArthaAccountId,
+        orElse: () => _arthaAccounts.first,
+      );
+      if (acc['balance'] is num) return (acc['balance'] as num).toDouble();
+    }
+    return BalanceCalculator.availableBalance(_budgetTransactions);
+  }
+
+  List<Map<String, dynamic>> _arthaAccounts = [];
+  List<Map<String, dynamic>> get arthaAccounts => _arthaAccounts;
+  String? _selectedArthaAccountId;
+  String? get selectedArthaAccountId => _selectedArthaAccountId;
+
+  void setSelectedArthaAccount(String? id) {
+    _selectedArthaAccountId = id;
+    notifyListeners();
+  }
+
+  Future<void> syncArthaFlowAccounts() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString('arthaflow_fintech_flutter_v1');
+      if (raw == null || raw.isEmpty) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) {
+        if (decoded['accounts'] is List) {
+          final list = <Map<String, dynamic>>[];
+          final accLabels = <String>[];
+          for (final a in decoded['accounts'] as List) {
+            if (a is Map<String, dynamic>) {
+              list.add(a);
+              final name = (a['name'] ?? '').toString().trim();
+              final bal = (a['balance'] is num)
+                  ? (a['balance'] as num).toDouble().toStringAsFixed(0)
+                  : '0';
+              final label = '$name (₹$bal)';
+              if (name.isNotEmpty && !accLabels.contains(label)) {
+                accLabels.add(label);
+              }
+            }
+          }
+          if (list.isNotEmpty) {
+            _arthaAccounts = list;
+            _selectedArthaAccountId ??= list.first['id']?.toString();
+            _prefs = _prefs.copyWith(customAccounts: accLabels);
+          }
+        }
+        if (decoded['categories'] is List) {
+          final merged = <String>[];
+          for (final c in decoded['categories'] as List) {
+            if (c is Map) {
+              final name = (c['name'] ?? '').toString().trim();
+              if (name.isNotEmpty && !merged.contains(name)) {
+                merged.add(name);
+              }
+            }
+          }
+          if (merged.isNotEmpty) {
+            _prefs = _prefs.copyWith(customCategories: merged);
+          }
+        }
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _saveToArthaFlow({
+    required double amount,
+    required bool isIncome,
+    required String category,
+    required String note,
+  }) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString('arthaflow_fintech_flutter_v1');
+      if (raw == null || raw.isEmpty) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map<String, dynamic>) return;
+      final accId = _selectedArthaAccountId ??
+          ((decoded['accounts'] as List?)?.isNotEmpty == true
+              ? (decoded['accounts'] as List).first['id']?.toString()
+              : 'acc-1');
+      final accounts = List<Map<String, dynamic>>.from(
+        (decoded['accounts'] as List? ?? const []).whereType<Map<String, dynamic>>(),
+      );
+      for (var i = 0; i < accounts.length; i++) {
+        if (accounts[i]['id']?.toString() == accId) {
+          final cur = (accounts[i]['balance'] is num)
+              ? (accounts[i]['balance'] as num).toDouble()
+              : 0.0;
+          accounts[i] = {
+            ...accounts[i],
+            'balance': isIncome ? cur + amount : cur - amount,
+          };
+        }
+      }
+      final txs = List<dynamic>.from(decoded['transactions'] as List? ?? const []);
+      final now = DateTime.now();
+      txs.insert(0, {
+        'id': 'calc-${now.microsecondsSinceEpoch}',
+        'title': note.isEmpty ? category : note,
+        'amount': amount,
+        'type': isIncome ? 'income' : 'expense',
+        'category': category,
+        'accountId': accId,
+        'date': now.toIso8601String(),
+        'paymentMethod': 'UPI',
+        'notes': note.isEmpty ? category : note,
+      });
+      decoded['accounts'] = accounts;
+      decoded['transactions'] = txs;
+      await prefs.setString('arthaflow_fintech_flutter_v1', jsonEncode(decoded));
+      _arthaAccounts = accounts;
+      notifyListeners();
+    } catch (_) {}
+  }
 
   double get projectedBalanceAfter {
     final parsed = double.tryParse(_txAmount) ?? 0.0;
@@ -2445,6 +2563,7 @@ class CalculatorController extends ChangeNotifier {
     _addingInlineType = null;
     _inlineNewLabel = '';
     _budgetModalOpen = true;
+    unawaited(syncArthaFlowAccounts());
     notifyListeners();
   }
 
@@ -2585,6 +2704,12 @@ class CalculatorController extends ChangeNotifier {
     final nextTransactions =
         BalanceCalculator.recomputeRunningBalances([newEntry, ..._budgetTransactions]);
     final nextBalance = BalanceCalculator.availableBalance(nextTransactions);
+    unawaited(_saveToArthaFlow(
+      amount: newEntry.amount,
+      isIncome: _txType == TransactionType.income,
+      category: _txCategory,
+      note: _txCategory,
+    ));
     _budgetTransactions = nextTransactions;
     _budgetModalOpen = false;
     notifyListeners();
@@ -4821,7 +4946,11 @@ class _AddBudgetSheetState extends State<AddBudgetSheet> {
                   ),
                   InkWell(
                     borderRadius: BorderRadius.circular(999),
-                    onTap: c.closeBudgetModal,
+                    onTap: () {
+                      FocusScope.of(context).unfocus();
+                      c.closeBudgetModal();
+                      Navigator.of(context).pop();
+                    },
                     child: Container(
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
@@ -5293,7 +5422,11 @@ class _AddBudgetSheetState extends State<AddBudgetSheet> {
                   Expanded(
                     child: InkWell(
                       borderRadius: BorderRadius.circular(16),
-                      onTap: c.closeBudgetModal,
+                      onTap: () {
+                      FocusScope.of(context).unfocus();
+                      c.closeBudgetModal();
+                      Navigator.of(context).pop();
+                    },
                       child: Container(
                         padding: const EdgeInsets.symmetric(vertical: 12),
                         decoration: BoxDecoration(
@@ -5487,12 +5620,16 @@ class _AddBudgetSheetState extends State<AddBudgetSheet> {
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text(
-                              opt,
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                                color: selected ? p.menuItemActiveFg : p.menuItemIdleFg,
+                            Expanded(
+                              child: Text(
+                                opt,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                                  color: selected ? p.menuItemActiveFg : p.menuItemIdleFg,
+                                ),
                               ),
                             ),
                             if (selected)
