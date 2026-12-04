@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../notifications/app_notification_hub.dart';
 import 'theme_and_primitives.dart';
 
 const String kStorageKey = 'habit_hub_mobile_state_v3';
@@ -956,8 +957,39 @@ class HabitHubController extends ChangeNotifier {
         'settings': _settings.toJson(),
       };
       await prefs.setString(kStorageKey, jsonEncode(payload));
+      unawaited(_rescheduleHabitNotifications());
     } catch (_) {
       // Ignore storage write issues
+    }
+  }
+
+  Future<void> _rescheduleHabitNotifications() async {
+    final enabled = await AppNotificationHub.instance.isToggleEnabled(AppNotificationHub.toggleHabit);
+    if (!enabled) return;
+    for (final h in _habits) {
+      for (var i = 0; i < h.reminderTimes.length; i++) {
+        final nid = 200000 + ((h.id.hashCode.abs() + i) % 80000);
+        if (h.status != 'active' || h.reminderMode == 'off') {
+          await AppNotificationHub.instance.cancel(nid);
+          continue;
+        }
+        final parts = h.reminderTimes[i].split(':');
+        if (parts.length < 2) continue;
+        final hh = int.tryParse(parts[0]);
+        final mm = int.tryParse(parts[1]);
+        if (hh == null || mm == null) continue;
+        await AppNotificationHub.instance.scheduleDailyExact(
+          id: nid,
+          title: 'Habit: ${h.title}',
+          body: 'Time for your daily habit!',
+          hour: hh,
+          minute: mm,
+          channelId: AppNotificationHub.channelHabit,
+          channelName: 'Habit Reminders',
+          mode: h.reminderMode == 'alarm' ? AlertMode.alarm : AlertMode.notification,
+          payload: 'habit:${h.id}',
+        );
+      }
     }
   }
 

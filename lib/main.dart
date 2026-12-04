@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'calendar_core.dart';
 import 'dashboard_screen.dart';
+import 'notifications/app_notification_hub.dart';
 import 'splash_3d/features/splash/screens/sutradhaar_splash_screen.dart';
 
 void main() {
@@ -27,6 +28,7 @@ class _MobileCalendarAppState extends State<MobileCalendarApp> {
   void initState() {
     super.initState();
     _controller = CalendarController();
+    AppNotificationHub.instance.requestStartupPermissionsIfNeeded();
   }
 
   @override

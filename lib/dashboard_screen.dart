@@ -1,42 +1,27 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'calendar_core.dart';
-import 'models/sutradhaar_models.dart';
-import 'habit/modals_and_main.dart';
-import 'converter/converter_entry.dart';
-import 'calculator/calculator_screen.dart';
-import 'pocket_calc/pocket_calc_entry.dart';
-import 'pocket_calc/models/calc_models.dart';
-import 'timer_stopwatch/timer_stopwatch_entry.dart';
-import 'timer_stopwatch/models/timer_models.dart';
-import 'date_calc/date_calc_screen.dart' show DateCalcScreen;
-import 'notes/main.dart' show NotesScreen;
-import 'mandi/main.dart' show MandiScreen;
-import 'warranty_vault/main.dart' show WarrantyVaultScreen;
-import 'password_vault/main.dart' show PasswordVaultScreen;
-import 'qr_suite/main.dart' show QrSuiteScreen;
-import 'history/history_screen.dart' show UnifiedHistoryScreen;
+
 import 'apna_khata/apna_khata_screen.dart' show ApnaKhataScreen;
-
-class DashboardTool {
-  final String id;
-  final String name;
-  final String subtitle;
-  final IconData icon;
-  final Color accent;
-  final Color accentSoft;
-  final Widget Function(BuildContext context) builder;
-
-  const DashboardTool({
-    required this.id,
-    required this.name,
-    required this.subtitle,
-    required this.icon,
-    required this.accent,
-    required this.accentSoft,
-    required this.builder,
-  });
-}
+import 'arthaflow/arthaflow_screen.dart' show ArthaFlowScreen;
+import 'calculator/calculator_screen.dart' show CalculatorScreen;
+import 'calendar_core.dart';
+import 'converter/converter_entry.dart' show ConverterToolPage;
+import 'dashboard/sutradhaar_part1.dart';
+import 'dashboard/sutradhaar_part2.dart';
+import 'date_calc/date_calc_screen.dart' show DateCalcScreen;
+import 'habit/modals_and_main.dart' show HabitHubApp;
+import 'history/history_screen.dart' show HistoryScreen;
+import 'mandi/main.dart' show MandiScreen;
+import 'notes/main.dart' show NotesScreen;
+import 'notifications/app_notification_hub.dart';
+import 'password_vault/main.dart' show PasswordVaultScreen;
+import 'pocket_calc/models/calc_models.dart' show CalcTab;
+import 'pocket_calc/pocket_calc_entry.dart' show PocketCalcScreen;
+import 'qr_suite/main.dart' show QrSuiteScreen;
+import 'timer_stopwatch/models/timer_models.dart' show AppMode;
+import 'timer_stopwatch/timer_stopwatch_entry.dart' show TimerStopwatchScreen;
+import 'warranty_vault/main.dart' show WarrantyVaultScreen;
 
 class DashboardScreen extends StatefulWidget {
   final CalendarController controller;
@@ -53,623 +38,735 @@ class DashboardScreen extends StatefulWidget {
 }
 
 class _DashboardScreenState extends State<DashboardScreen> {
-  SutradhaarThemeId _themeId = SutradhaarThemeId.emeraldLight;
-  String _searchQuery = '';
-  int _navIndex = 0;
+  late final SutradhaarController _bentoCtrl;
+  StreamSubscription<String>? _notifSub;
 
   @override
   void initState() {
     super.initState();
-    _themeId = widget.controller.darkMode
-        ? SutradhaarThemeId.royalDark
-        : SutradhaarThemeId.emeraldLight;
-  }
-
-  void _cycleTheme() {
-    setState(() {
-      const order = [
-        SutradhaarThemeId.emeraldLight,
-        SutradhaarThemeId.sageMist,
-        SutradhaarThemeId.royalDark,
-      ];
-      final nextIdx = (order.indexOf(_themeId) + 1) % order.length;
-      _themeId = order[nextIdx];
+    _bentoCtrl = SutradhaarController(onLaunchTool: _openRealTool);
+    _syncLive();
+    _notifSub = AppNotificationHub.instance.onNotificationTap.listen(_handleNotificationPayload);
+    AppNotificationHub.instance.getInitialPayload().then((payload) {
+      if (payload != null && payload.isNotEmpty) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _handleNotificationPayload(payload);
+        });
+      }
     });
   }
 
-  void _openTool(BuildContext context, DashboardTool tool) {
-    Navigator.of(context).push(
-      PageRouteBuilder<void>(
-        pageBuilder: (ctx, _, __) => tool.builder(ctx),
-        transitionsBuilder: (_, anim, __, child) =>
-            FadeTransition(opacity: anim, child: child),
-        transitionDuration: const Duration(milliseconds: 180),
-      ),
-    );
+  @override
+  void dispose() {
+    _notifSub?.cancel();
+    _bentoCtrl.dispose();
+    super.dispose();
   }
 
-  List<DashboardTool> _buildTools() {
-    final dark = _themeId == SutradhaarThemeId.royalDark ||
-        widget.controller.darkMode;
-    return [
-      DashboardTool(
-        id: 'calendar',
-        name: 'Calendar',
-        subtitle: 'Panchang & Festivals',
-        icon: LucideIcons.calendarDays,
-        accent: AppColors.emerald500,
-        accentSoft: AppColors.emerald500.withValues(alpha: 0.14),
-        builder: (_) => widget.calendarBuilder(widget.controller),
-      ),
-      DashboardTool(
-        id: 'calculator',
-        name: 'Calculator',
-        subtitle: 'Standard, Sci & Prog',
-        icon: LucideIcons.calculator,
-        accent: AppColors.blue500,
-        accentSoft: AppColors.blue500.withValues(alpha: 0.14),
-        builder: (_) => CalculatorScreen(darkMode: dark),
-      ),
-      DashboardTool(
-        id: 'habits',
-        name: 'Habit',
-        subtitle: 'Daily Streaks & Goals',
-        icon: LucideIcons.checkCheck,
-        accent: AppColors.violet500,
-        accentSoft: AppColors.violet500.withValues(alpha: 0.14),
-        builder: (_) => const HabitHubApp(),
-      ),
-      DashboardTool(
-        id: 'converter',
-        name: 'Converter',
-        subtitle: 'Units, Area & Currency',
-        icon: LucideIcons.arrowLeftRight,
-        accent: AppColors.amber500,
-        accentSoft: AppColors.amber500.withValues(alpha: 0.14),
-        builder: (_) => const ConverterToolPage(),
-      ),
-      DashboardTool(
-        id: 'discount',
-        name: 'Discount',
-        subtitle: 'Sale Price & Savings',
-        icon: LucideIcons.percent,
-        accent: AppColors.rose500,
-        accentSoft: AppColors.rose500.withValues(alpha: 0.14),
-        builder: (_) => const PocketCalcScreen(initialTab: CalcTab.discount),
-      ),
-      DashboardTool(
-        id: 'emi',
-        name: 'Loan / EMI',
-        subtitle: 'EMI & Interest Split',
-        icon: LucideIcons.landmark,
-        accent: AppColors.indigo500,
-        accentSoft: AppColors.indigo500.withValues(alpha: 0.14),
-        builder: (_) => const PocketCalcScreen(initialTab: CalcTab.emi),
-      ),
-      DashboardTool(
-        id: 'timer',
-        name: 'Timer',
-        subtitle: 'Countdown & Presets',
-        icon: LucideIcons.timer,
-        accent: AppColors.amber500,
-        accentSoft: AppColors.amber500.withValues(alpha: 0.14),
-        builder: (_) => const TimerStopwatchScreen(initialMode: AppMode.timer),
-      ),
-      DashboardTool(
-        id: 'stopwatch',
-        name: 'Stopwatch',
-        subtitle: 'Laps & Precision Split',
-        icon: LucideIcons.gauge,
-        accent: AppColors.rose500,
-        accentSoft: AppColors.rose500.withValues(alpha: 0.14),
-        builder: (_) =>
-            const TimerStopwatchScreen(initialMode: AppMode.stopwatch),
-      ),
-      DashboardTool(
-        id: 'date_calc',
-        name: 'Date Calc',
-        subtitle: 'Add, Diff, Age & Plan',
-        icon: LucideIcons.calendarPlus,
-        accent: AppColors.emerald500,
-        accentSoft: AppColors.emerald500.withValues(alpha: 0.14),
-        builder: (_) => DateCalcScreen(darkMode: dark),
-      ),
-      DashboardTool(
-        id: 'notes',
-        name: 'Notes',
-        subtitle: 'Quick local notes',
-        icon: LucideIcons.notebookPen,
-        accent: AppColors.blue500,
-        accentSoft: AppColors.blue500.withValues(alpha: 0.14),
-        builder: (_) => NotesScreen(darkMode: dark),
-      ),
-      DashboardTool(
-        id: 'mandi',
-        name: 'Mandi',
-        subtitle: 'Bhav, Weigh & Galla',
-        icon: LucideIcons.wheat,
-        accent: AppColors.emerald500,
-        accentSoft: AppColors.emerald500.withValues(alpha: 0.14),
-        builder: (_) => MandiScreen(darkMode: dark),
-      ),
-      DashboardTool(
-        id: 'warranty_vault',
-        name: 'Warranty',
-        subtitle: 'Bills & Expiry Vault',
-        icon: LucideIcons.shieldCheck,
-        accent: AppColors.amber500,
-        accentSoft: AppColors.amber500.withValues(alpha: 0.14),
-        builder: (_) => WarrantyVaultScreen(darkMode: dark),
-      ),
-      DashboardTool(
-        id: 'password_vault',
-        name: 'Password',
-        subtitle: 'Vault & Generator',
-        icon: LucideIcons.keyRound,
-        accent: AppColors.indigo500,
-        accentSoft: AppColors.indigo500.withValues(alpha: 0.14),
-        builder: (_) => PasswordVaultScreen(darkMode: dark),
-      ),
-      DashboardTool(
-        id: 'qr_suite',
-        name: 'QR Suite',
-        subtitle: 'Scan & Generate QR',
-        icon: LucideIcons.qrCode,
-        accent: AppColors.emerald500,
-        accentSoft: AppColors.emerald500.withValues(alpha: 0.14),
-        builder: (_) => QrSuiteScreen(darkMode: dark),
-      ),
-      DashboardTool(
-        id: 'history',
-        name: 'History',
-        subtitle: 'All Tools Activity',
-        icon: LucideIcons.history,
-        accent: AppColors.indigo500,
-        accentSoft: AppColors.indigo500.withValues(alpha: 0.14),
-        builder: (_) => UnifiedHistoryScreen(darkMode: dark),
-      ),
-      DashboardTool(
-        id: 'apna_khata',
-        name: 'Apna Khata',
-        subtitle: 'Ledger & Cashbook',
-        icon: LucideIcons.bookOpenCheck,
-        accent: AppColors.emerald500,
-        accentSoft: AppColors.emerald500.withValues(alpha: 0.14),
-        builder: (_) => ApnaKhataScreen(darkMode: dark),
-      ),
-    ];
+  void _handleNotificationPayload(String payload) {
+    if (!mounted) return;
+    final prefix = payload.split(':').first;
+    switch (prefix) {
+      case 'calendar':
+        _bentoCtrl.launchToolById('calendar');
+      case 'habit':
+        _openWidget(const HabitHubApp());
+      case 'warranty':
+        _bentoCtrl.launchToolById('warranty');
+      case 'note':
+        _bentoCtrl.launchToolById('notes');
+    }
+  }
+
+  void _syncLive() {
+    final doneEvents = widget.controller.events.where((e) => e.completed).length;
+    _bentoCtrl.syncFromCalendar(widget.controller);
+    _bentoCtrl.syncFromStorage(calendarDoneCount: doneEvents);
+  }
+
+  void _openWidget(Widget screen) {
+    if (!mounted) return;
+    Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => screen))
+        .then((_) => _syncLive());
+  }
+
+  void _openRealTool(String toolId, SutradhaarToolItem tool) {
+    final dark = _bentoCtrl.isDark;
+    switch (toolId) {
+      case 'calculator':
+        _openWidget(CalculatorScreen(darkMode: dark));
+      case 'calendar':
+        _openWidget(widget.calendarBuilder(widget.controller));
+      case 'converter':
+        _openWidget(const ConverterToolPage());
+      case 'budget':
+        _openWidget(ArthaFlowScreen(darkMode: dark));
+      case 'timer':
+        _openWidget(const TimerStopwatchScreen(initialMode: AppMode.timer));
+      case 'stopwatch':
+        _openWidget(const TimerStopwatchScreen(initialMode: AppMode.stopwatch));
+      case 'khata':
+        _openWidget(ApnaKhataScreen(darkMode: dark));
+      case 'vault':
+        _openWidget(PasswordVaultScreen(darkMode: dark));
+      case 'emi':
+        _openWidget(const PocketCalcScreen(initialTab: CalcTab.emi));
+      case 'discount':
+        _openWidget(const PocketCalcScreen(initialTab: CalcTab.discount));
+      case 'split':
+        _openWidget(const PocketCalcScreen(initialTab: CalcTab.splitBill));
+      case 'warranty':
+        _openWidget(WarrantyVaultScreen(darkMode: dark));
+      case 'mandi':
+        _openWidget(MandiScreen(darkMode: dark));
+      case 'qr':
+        _openWidget(QrSuiteScreen(darkMode: dark));
+      case 'datecalc':
+        _openWidget(DateCalcScreen(darkMode: dark));
+      case 'history':
+        _openWidget(const HistoryScreen());
+      case 'notes':
+        _openWidget(NotesScreen(darkMode: dark));
+      case 'habits':
+      case 'copilot':
+        _openWidget(const HabitHubApp());
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final tokens = SutradhaarPaletteTokens.all[_themeId]!;
-    final tools = _buildTools();
-    final filteredTools = _searchQuery.trim().isEmpty
-        ? tools
-        : tools
-            .where((t) =>
-                t.name.toLowerCase().contains(_searchQuery.toLowerCase()) ||
-                t.subtitle.toLowerCase().contains(_searchQuery.toLowerCase()))
-            .toList();
+    return AnimatedBuilder(
+      animation: _bentoCtrl,
+      builder: (context, _) {
+        final t = _bentoCtrl.tokens;
+        return Theme(
+          data: ThemeData(
+            useMaterial3: true,
+            brightness: t.isDark ? Brightness.dark : Brightness.light,
+            colorScheme: ColorScheme.fromSeed(
+              seedColor: const Color(0xFF84CC16),
+              brightness: t.isDark ? Brightness.dark : Brightness.light,
+              surface: t.chassisBg,
+            ),
+            scaffoldBackgroundColor: t.outerBackdropTop,
+          ),
+          child: _SutradhaarShellView(controller: _bentoCtrl),
+        );
+      },
+    );
+  }
+}
 
-    final quickActionIds = const [
-      'calculator',
-      'qr_suite',
-      'notes',
-      'apna_khata',
-      'mandi',
-      'history',
-    ];
-    final quickTools =
-        tools.where((t) => quickActionIds.contains(t.id)).toList();
+class _SutradhaarShellView extends StatefulWidget {
+  final SutradhaarController controller;
+  const _SutradhaarShellView({required this.controller});
+
+  @override
+  State<_SutradhaarShellView> createState() => _SutradhaarShellViewState();
+}
+
+class _SutradhaarShellViewState extends State<_SutradhaarShellView> {
+  final ScrollController _mainScrollCtrl = ScrollController();
+  final GlobalKey _calendarSectionKey = GlobalKey();
+  final GlobalKey _focusSectionKey = GlobalKey();
+
+  @override
+  void dispose() {
+    _mainScrollCtrl.dispose();
+    super.dispose();
+  }
+
+  void _scrollToSection(GlobalKey key) {
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    final ctx = key.currentContext;
+    if (ctx == null) return;
+    Scrollable.ensureVisible(
+      ctx,
+      duration: reduced ? Duration.zero : const Duration(milliseconds: 360),
+      curve: Curves.easeOutCubic,
+      alignment: 0.08,
+    );
+  }
+
+  Widget _buildDashboardWidgetById(String widgetId, SutradhaarController c) {
+    switch (widgetId) {
+      case 'quickApps':
+        return QuickAppsSection(controller: c);
+      case 'ticker':
+        return FxMandiTickerSection(controller: c);
+      case 'calendar':
+        return Container(
+          key: _calendarSectionKey,
+          child: CalendarPanchangEventsSection(controller: c),
+        );
+      case 'financeBento':
+        return FinanceBentoSection(controller: c);
+      case 'focusRadar':
+        return Container(
+          key: _focusSectionKey,
+          child: FocusRadarSection(controller: c),
+        );
+      case 'vaultMandi':
+        return VaultMandiSection(controller: c);
+      case 'pinnedNotes':
+        return PinnedNotesSection(controller: c);
+      case 'activityFeed':
+        return ActivityFeedSection(controller: c);
+      default:
+        return const SizedBox.shrink();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.controller;
+    final t = c.tokens;
+    final reduced = MediaQuery.disableAnimationsOf(context);
 
     return Scaffold(
-      backgroundColor: tokens.canvas,
+      backgroundColor: t.chassisBg,
       body: SafeArea(
-        child: CustomScrollView(
-          physics: const BouncingScrollPhysics(),
-          slivers: [
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Sutradhaar',
-                            style: TextStyle(
-                              fontSize: 24,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -0.6,
-                              color: tokens.text,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            'Personal OS • ${tools.length} Tools',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
-                              color: tokens.textMuted,
-                            ),
-                          ),
-                        ],
+        child: Stack(
+          children: [
+            Column(
+              children: [
+                _TopHeader(controller: c),
+                Expanded(
+                  child: SingleChildScrollView(
+                    controller: _mainScrollCtrl,
+                    physics: const BouncingScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(14, 8, 14, 108),
+                    child: AnimatedSwitcher(
+                      duration: reduced
+                          ? Duration.zero
+                          : const Duration(milliseconds: 220),
+                      transitionBuilder: (child, anim) => FadeTransition(
+                        opacity: anim,
+                        child: child,
                       ),
-                    ),
-                    GestureDetector(
-                      onTap: _cycleTheme,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: tokens.badgeBg,
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(color: tokens.badgeBorder),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              _themeId == SutradhaarThemeId.royalDark
-                                  ? LucideIcons.moon
-                                  : LucideIcons.sun,
-                              size: 14,
-                              color: tokens.badgeText,
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              tokens.badgeLabel,
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: tokens.badgeText,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: GestureDetector(
-                  onTap: () => _openTool(context, tools.first),
-                  child: Container(
-                    padding: const EdgeInsets.all(18),
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: tokens.heroGradient,
-                      ),
-                      borderRadius: BorderRadius.circular(24),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: const [
-                              Text(
-                                'TODAY & PANCHANG',
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: 1.0,
-                                  color: Color(0xFFA7F3D0),
-                                ),
-                              ),
-                              SizedBox(height: 6),
-                              Text(
-                                'Open Calendar & Panchang',
-                                style: TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w800,
-                                  color: Colors.white,
-                                ),
-                              ),
-                              SizedBox(height: 4),
-                              Text(
-                                'Tithi, Nakshatra, Festivals & Muhurat',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: Color(0xFFD1FAE5),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Container(
-                          width: 44,
-                          height: 44,
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.16),
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          child: const Icon(
-                            LucideIcons.calendarDays,
-                            color: Colors.white,
-                            size: 22,
-                          ),
-                        ),
-                      ],
+                      child: c.navIndex == 0
+                          ? _buildHomeTab(c)
+                          : c.navIndex == 1
+                              ? _AllToolsDeck(controller: c)
+                              : c.navIndex == 2
+                                  ? _ProTab(controller: c)
+                                  : c.navIndex == 3
+                                      ? _ProfileTab(controller: c)
+                                      : _SettingsTab(controller: c),
                     ),
                   ),
                 ),
+              ],
+            ),
+            Positioned(
+              top: 56,
+              left: 0,
+              right: 0,
+              child: Center(
+                child: ToastOverlayBanner(toast: c.toast, tokens: t),
               ),
             ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
-                child: Text(
-                  'QUICK ACTIONS',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.8,
-                    color: tokens.textMuted,
-                  ),
-                ),
-              ),
-            ),
-            SliverToBoxAdapter(
-              child: SizedBox(
-                height: 88,
-                child: ListView.separated(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  scrollDirection: Axis.horizontal,
-                  physics: const BouncingScrollPhysics(),
-                  itemCount: quickTools.length,
-                  separatorBuilder: (_, __) => const SizedBox(width: 10),
-                  itemBuilder: (context, idx) {
-                    final tool = quickTools[idx];
-                    return GestureDetector(
-                      onTap: () => _openTool(context, tool),
-                      child: Container(
-                        width: 82,
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 10),
-                        decoration: BoxDecoration(
-                          color: tokens.card,
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(color: tokens.tonal),
-                        ),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Container(
-                              width: 34,
-                              height: 34,
-                              decoration: BoxDecoration(
-                                color: tool.accentSoft,
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Icon(tool.icon,
-                                  color: tool.accent, size: 18),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              tool.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: tokens.text,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
+            Positioned(
+              bottom: 84,
+              right: 14,
+              child: KineticLimeButton(
+                onTap: () => c.launchToolById('copilot'),
+                padding: const EdgeInsets.all(12),
+                borderRadius: BorderRadius.circular(18),
+                child: const SutradhaarGlyph(
+                  lucideIcon: LucideIcons.messageSquare,
+                  fallbackIcon: Icons.chat_bubble_rounded,
+                  size: 20,
+                  color: Color(0xFF090B10),
+                  semanticLabel: 'Open AI Copilot',
                 ),
               ),
             ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 14, 20, 10),
-                child: TextField(
-                  onChanged: (v) => setState(() => _searchQuery = v),
-                  style: TextStyle(fontSize: 13, color: tokens.text),
-                  decoration: InputDecoration(
-                    hintText: 'Search all tools...',
-                    hintStyle: TextStyle(color: tokens.textMuted),
-                    prefixIcon: Icon(LucideIcons.search,
-                        size: 16, color: tokens.textMuted),
-                    filled: true,
-                    fillColor: tokens.card,
-                    contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: BorderSide(color: tokens.tonal),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: BorderSide(color: tokens.tonal),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-              sliver: SliverGrid(
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  mainAxisSpacing: 12,
-                  crossAxisSpacing: 12,
-                  childAspectRatio: 1.32,
-                ),
-                delegate: SliverChildBuilderDelegate(
-                  (context, index) {
-                    final tool = filteredTools[index];
-                    return GestureDetector(
-                      onTap: () => _openTool(context, tool),
-                      child: Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: tokens.card,
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: tokens.tonal),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Container(
-                              width: 40,
-                              height: 40,
-                              decoration: BoxDecoration(
-                                color: tool.accentSoft,
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Icon(tool.icon,
-                                  color: tool.accent, size: 20),
-                            ),
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  tool.name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w700,
-                                    color: tokens.text,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  tool.subtitle,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: tokens.textMuted,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                  childCount: filteredTools.length,
-                ),
-              ),
+            Positioned(
+              bottom: 0,
+              left: 0,
+              right: 0,
+              child: _BottomDock(controller: c),
             ),
           ],
         ),
       ),
-      bottomNavigationBar: Container(
-        margin: const EdgeInsets.fromLTRB(14, 0, 14, 12),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-        decoration: BoxDecoration(
-          color: tokens.navBg,
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: tokens.tonal),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.12),
-              blurRadius: 16,
-              offset: const Offset(0, 6),
-            ),
-          ],
+    );
+  }
+
+  Widget _buildHomeTab(SutradhaarController c) {
+    final visibleWidgets = c.widgetConfig.where((w) => w.visible).toList();
+    return Column(
+      key: const ValueKey('tab-home'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        HeroCommandDock(
+          controller: c,
+          onScrollToCalendar: () => _scrollToSection(_calendarSectionKey),
+          onScrollToFocus: () => _scrollToSection(_focusSectionKey),
         ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
-          children: [
-            _NavIconBtn(
-              icon: LucideIcons.house,
-              label: 'Home',
-              active: _navIndex == 0,
-              tokens: tokens,
-              onTap: () => setState(() => _navIndex = 0),
+        if (c.isCustomizingDashboard) ...[
+          const SizedBox(height: 12),
+          DashboardCustomizerPanel(controller: c),
+        ],
+        for (final w in visibleWidgets) ...[
+          const SizedBox(height: 12),
+          _buildDashboardWidgetById(w.id, c),
+        ],
+      ],
+    );
+  }
+}
+
+class _TopHeader extends StatelessWidget {
+  final SutradhaarController controller;
+  const _TopHeader({required this.controller});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = controller;
+    final t = c.tokens;
+    final notifCount = c.activeNotifications.length;
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+      decoration: BoxDecoration(
+        color: t.headerBg,
+        border: Border(bottom: BorderSide(color: t.cardBorder)),
+      ),
+      child: Row(
+        children: [
+          const SutradhaarEmblem(outerSize: 36, innerSize: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Sutradhaar',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.4,
+                    color: t.textPrimary,
+                  ),
+                ),
+                Text(
+                  'Fri, 4 Dec 2026 • ${c.liveFormattedTime}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: 'JetBrainsMono',
+                    fontSize: 9.5,
+                    color: t.textSecondary,
+                  ),
+                ),
+              ],
             ),
-            _NavIconBtn(
-              icon: LucideIcons.layoutGrid,
-              label: 'Tools',
-              active: _navIndex == 1,
-              tokens: tokens,
-              onTap: () {
-                setState(() => _navIndex = 1);
-                _openTool(context, tools[1]);
-              },
+          ),
+          _HeaderBtn(
+            tokens: t,
+            active: c.isCustomizingDashboard,
+            onTap: c.toggleCustomizingDashboard,
+            child: SutradhaarGlyph(
+              lucideIcon: LucideIcons.slidersHorizontal,
+              fallbackIcon: Icons.tune_rounded,
+              size: 16,
+              color: c.isCustomizingDashboard ? const Color(0xFF090B10) : t.textPrimary,
             ),
-            _NavIconBtn(
-              icon: LucideIcons.calendarDays,
-              label: 'Calendar',
-              active: _navIndex == 2,
-              tokens: tokens,
-              onTap: () {
-                setState(() => _navIndex = 2);
-                _openTool(context, tools[0]);
-              },
+          ),
+          const SizedBox(width: 6),
+          _HeaderBtn(
+            tokens: t,
+            active: false,
+            onTap: c.toggleTheme,
+            child: SutradhaarGlyph(
+              lucideIcon: t.isDark ? LucideIcons.sun : LucideIcons.moon,
+              fallbackIcon: t.isDark ? Icons.wb_sunny_rounded : Icons.nightlight_round,
+              size: 16,
+              color: t.isDark ? t.accentLime : t.textPrimary,
             ),
-            _NavIconBtn(
-              icon: LucideIcons.history,
-              label: 'History',
-              active: _navIndex == 3,
-              tokens: tokens,
-              onTap: () {
-                setState(() => _navIndex = 3);
-                _openTool(context, tools.firstWhere((t) => t.id == 'history'));
-              },
+          ),
+          const SizedBox(width: 6),
+          _HeaderBtn(
+            tokens: t,
+            active: false,
+            onTap: c.openNotifications,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                SutradhaarGlyph(
+                  lucideIcon: LucideIcons.bell,
+                  fallbackIcon: Icons.notifications_rounded,
+                  size: 16,
+                  color: t.textPrimary,
+                ),
+                if (notifCount > 0)
+                  Positioned(
+                    top: -2,
+                    right: -2,
+                    child: Container(
+                      width: 7,
+                      height: 7,
+                      decoration: const BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Color(0xFFF43F5E),
+                      ),
+                    ),
+                  ),
+              ],
             ),
-            _NavIconBtn(
-              icon: LucideIcons.settings,
-              label: 'Theme',
-              active: _navIndex == 4,
-              tokens: tokens,
-              onTap: _cycleTheme,
+          ),
+          const SizedBox(width: 6),
+          InkWell(
+            onTap: () => c.setNavIndex(3),
+            borderRadius: BorderRadius.circular(11),
+            child: Container(
+              width: 32,
+              height: 32,
+              padding: const EdgeInsets.all(1.5),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(11),
+                gradient: const LinearGradient(
+                  colors: [Color(0xFFA3E635), Color(0xFF38BDF8)],
+                ),
+              ),
+              child: Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(9.5),
+                  color: t.isDark ? const Color(0xFF090B10) : Colors.white,
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  'AY',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    color: t.accentLime,
+                  ),
+                ),
+              ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 }
 
-class _NavIconBtn extends StatelessWidget {
-  final IconData icon;
-  final String label;
+class _HeaderBtn extends StatelessWidget {
+  final SutradhaarTokens tokens;
   final bool active;
-  final SutradhaarPaletteTokens tokens;
   final VoidCallback onTap;
+  final Widget child;
 
-  const _NavIconBtn({
-    required this.icon,
-    required this.label,
-    required this.active,
+  const _HeaderBtn({
     required this.tokens,
+    required this.active,
     required this.onTap,
+    required this.child,
   });
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
+    if (active) {
+      return KineticLimeButton(
+        onTap: onTap,
+        padding: const EdgeInsets.all(7),
+        borderRadius: BorderRadius.circular(12),
+        child: child,
+      );
+    }
+    return InkWell(
       onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        padding: const EdgeInsets.all(7),
         decoration: BoxDecoration(
-          color: active ? const Color(0xFF064E3B) : Colors.transparent,
-          borderRadius: BorderRadius.circular(16),
+          color: tokens.isDark ? tokens.surfaceSubtle : Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: tokens.cardBorder),
         ),
-        child: Icon(
-          icon,
-          size: 20,
-          color: active ? Colors.white : tokens.textSub,
+        child: child,
+      ),
+    );
+  }
+}
+
+class _BottomDock extends StatelessWidget {
+  final SutradhaarController controller;
+  const _BottomDock({required this.controller});
+
+  static const _navItems = [
+    (index: 0, label: 'Home', lucide: LucideIcons.house, fallback: Icons.home_rounded, isPro: false),
+    (index: 1, label: 'Tools', lucide: LucideIcons.layoutGrid, fallback: Icons.grid_view_rounded, isPro: false),
+    (index: 2, label: 'Pro', lucide: LucideIcons.crown, fallback: Icons.workspace_premium_rounded, isPro: true),
+    (index: 3, label: 'Profile', lucide: LucideIcons.user, fallback: Icons.person_rounded, isPro: false),
+    (index: 4, label: 'Settings', lucide: LucideIcons.settings, fallback: Icons.settings_rounded, isPro: false),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final c = controller;
+    final t = c.tokens;
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(8, 6, 8, 10),
+      decoration: BoxDecoration(
+        color: t.isDark
+            ? const Color(0xFF090B10).withValues(alpha: 0.94)
+            : Colors.white.withValues(alpha: 0.96),
+        border: Border(top: BorderSide(color: t.cardBorder)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              for (final item in _navItems)
+                Expanded(
+                  child: Builder(builder: (context) {
+                    final selected = c.navIndex == item.index;
+                    final activeColor = item.isPro ? t.accentAmber : t.accentLime;
+                    final color = selected ? activeColor : t.textSecondary;
+
+                    return InkWell(
+                      onTap: () => c.setNavIndex(item.index),
+                      borderRadius: BorderRadius.circular(12),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 2),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            AnimatedContainer(
+                              duration: const Duration(milliseconds: 200),
+                              height: 3.5,
+                              width: selected ? 26 : 0,
+                              margin: const EdgeInsets.only(bottom: 4),
+                              decoration: BoxDecoration(
+                                color: selected ? activeColor : Colors.transparent,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.all(6),
+                              decoration: BoxDecoration(
+                                color: selected
+                                    ? activeColor.withValues(alpha: 0.14)
+                                    : Colors.transparent,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: SutradhaarGlyph(
+                                lucideIcon: item.lucide,
+                                fallbackIcon: item.fallback,
+                                size: 17,
+                                color: color,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              item.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                                color: color,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Container(
+            width: 108,
+            height: 4,
+            decoration: BoxDecoration(
+              color: t.textMuted.withValues(alpha: 0.35),
+              borderRadius: BorderRadius.circular(999),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AllToolsDeck extends StatelessWidget {
+  final SutradhaarController controller;
+  const _AllToolsDeck({required this.controller});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = controller;
+    final t = c.tokens;
+    final tools = c.visibleTools;
+
+    return Column(
+      key: const ValueKey('tab-tools'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'All Tools (${kAllSutradhaarTools.length})',
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: t.textPrimary),
         ),
+        const SizedBox(height: 12),
+        GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: tools.length,
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 3,
+            crossAxisSpacing: 10,
+            mainAxisSpacing: 10,
+            childAspectRatio: 0.94,
+          ),
+          itemBuilder: (context, idx) {
+            final tool = tools[idx];
+            return BentoCard(
+              tokens: t,
+              padding: const EdgeInsets.all(10),
+              radius: 22,
+              onTap: () => c.launchToolById(tool.id),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  SutradhaarSquircleBadge(tool: tool, size: 48, radius: 17, iconSize: 22),
+                  const SizedBox(height: 8),
+                  Text(
+                    tool.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: t.textPrimary),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+class _ProTab extends StatelessWidget {
+  final SutradhaarController controller;
+  const _ProTab({required this.controller});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = controller.tokens;
+    return BentoCard(
+      key: const ValueKey('tab-pro'),
+      tokens: t,
+      padding: const EdgeInsets.all(20),
+      radius: 26,
+      customGradient: t.heroGradient,
+      customBorder: t.heroBorder,
+      child: Column(
+        children: [
+          SutradhaarGlyph(
+            lucideIcon: LucideIcons.crown,
+            fallbackIcon: Icons.workspace_premium_rounded,
+            size: 40,
+            color: t.accentAmber,
+          ),
+          const SizedBox(height: 10),
+          Text('Sutradhaar Pro', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: t.textPrimary)),
+          const SizedBox(height: 4),
+          Text(
+            'Architectural Bento Workspace • ${kAllSutradhaarTools.length} Connected Tools',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 12, color: t.textSecondary),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProfileTab extends StatelessWidget {
+  final SutradhaarController controller;
+  const _ProfileTab({required this.controller});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = controller.tokens;
+    return BentoCard(
+      key: const ValueKey('tab-profile'),
+      tokens: t,
+      padding: const EdgeInsets.all(18),
+      radius: 26,
+      child: Row(
+        children: [
+          Container(
+            width: 54,
+            height: 54,
+            padding: const EdgeInsets.all(1.5),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              gradient: const LinearGradient(colors: [Color(0xFFA3E635), Color(0xFF38BDF8)]),
+            ),
+            child: Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14.5),
+                color: t.isDark ? const Color(0xFF090B10) : Colors.white,
+              ),
+              alignment: Alignment.center,
+              child: Text('AY', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: t.accentLime)),
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Aman Yadav', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: t.textPrimary)),
+                const SizedBox(height: 4),
+                Text('Built with ❤️ by Aman Yadav', style: TextStyle(fontSize: 12, color: t.textSecondary)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SettingsTab extends StatelessWidget {
+  final SutradhaarController controller;
+  const _SettingsTab({required this.controller});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = controller;
+    final t = c.tokens;
+    return BentoCard(
+      key: const ValueKey('tab-settings'),
+      tokens: t,
+      padding: const EdgeInsets.all(14),
+      radius: 24,
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              t.isDark ? 'Midnight Graphite & Lime' : 'Architectural Ceramic Light',
+              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: t.textPrimary),
+            ),
+          ),
+          Switch(
+            value: t.isDark,
+            activeThumbColor: const Color(0xFFA3E635),
+            onChanged: (_) => c.toggleTheme(),
+          ),
+        ],
       ),
     );
   }

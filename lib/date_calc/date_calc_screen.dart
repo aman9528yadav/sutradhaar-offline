@@ -4761,7 +4761,7 @@ class _DateCalcHomeScreenState extends State<DateCalcHomeScreen> {
                               InkWell(
                                 onTap: () {
                                   FeedbackService.selection();
-                                  if (Navigator.of(context).canPop()) { Navigator.of(context).pop(); } else { c.showToast('Navigated Back'); };
+                                  Navigator.of(context, rootNavigator: true).maybePop();
                                 },
                                 borderRadius: BorderRadius.circular(12),
                                 child: Container(
@@ -5412,14 +5412,18 @@ class _DateCalcHomeScreenState extends State<DateCalcHomeScreen> {
                                 children: [
                                   Divider(color: t.resultBorder, height: 1),
                                   const SizedBox(height: 8),
-                                  Row(
-                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  Wrap(
+                                    spacing: 6,
+                                    runSpacing: 6,
+                                    alignment: WrapAlignment.spaceBetween,
+                                    crossAxisAlignment: WrapCrossAlignment.center,
                                     children: [
                                       Text(
                                         'LAUNCH / DEADLINE TIME ZONES',
                                         style: TextStyle(fontSize: 9, color: t.textMuted, letterSpacing: 0.7),
                                       ),
                                       Row(
+                                        mainAxisSize: MainAxisSize.min,
                                         children: [
                                           ('09:00 IST', 9 * 60),
                                           ('17:00 IST', 17 * 60),

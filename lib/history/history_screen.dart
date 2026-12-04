@@ -1218,6 +1218,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
     super.initState();
     _ownsController = widget.controller == null;
     _controller = widget.controller ?? HistoryController();
+    if (_ownsController) {
+      _controller.loadRealHistory();
+    }
     _searchController = TextEditingController(text: _controller.searchQuery);
     _searchFocusNode = FocusNode();
     _controller.addListener(_onControllerChanged);

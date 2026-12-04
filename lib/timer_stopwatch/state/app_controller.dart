@@ -5,11 +5,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import '../models/timer_models.dart';
 import '../services/feedback_service.dart';
+import '../background/background_service_manager.dart';
 
 class AppController extends ChangeNotifier {
   static const String storageKey = 'sutradhaar_timer_stopwatch_v2';
 
   final FeedbackService feedback = FeedbackService();
+  final BackgroundServiceManager bgManager = BackgroundServiceManager();
   SharedPreferences? _prefs;
   Timer? _ticker;
   Timer? _toastTimer;
@@ -69,6 +71,7 @@ class AppController extends ChangeNotifier {
 
   Future<void> init({AppMode? initialMode}) async {
     await feedback.init();
+    bgManager.init(onSync: _syncFromNativeBackground);
     try {
       _prefs = await SharedPreferences.getInstance();
       final raw = _prefs?.getString(storageKey);
@@ -434,6 +437,7 @@ class AppController extends ChangeNotifier {
     timerRunning = false;
     timerEndTsMs = null;
     timerDoneAlert = false;
+    unawaited(bgManager.timer.stop());
     stageIndex = 0;
     currentRound = 1;
     pausedRemainingMs = (style == TimerStyle.sequence
@@ -461,6 +465,7 @@ class AppController extends ChangeNotifier {
       timerRunning = false;
       timerEndTsMs = null;
       _lastTickSec = null;
+      unawaited(bgManager.timer.pause(pausedRemainingMs));
     } else {
       var startMs = pausedRemainingMs;
       if (startMs <= 0) {
@@ -477,6 +482,8 @@ class AppController extends ChangeNotifier {
       timerEndTsMs = now + startMs;
       tickNowMs = now;
       timerRunning = true;
+      unawaited(bgManager.notifications.ensurePermission());
+      unawaited(bgManager.timer.start(endTsMs: timerEndTsMs!, label: timerLabel));
       if (startMs == activeStageDurationSec * 1000 &&
           timerStyle == TimerStyle.sequence) {
         feedback.speakCue(
@@ -494,6 +501,7 @@ class AppController extends ChangeNotifier {
     timerRunning = false;
     timerEndTsMs = null;
     timerDoneAlert = false;
+    unawaited(bgManager.timer.stop());
     stageIndex = 0;
     currentRound = 1;
     _lastTickSec = null;
@@ -511,6 +519,7 @@ class AppController extends ChangeNotifier {
     timerRunning = false;
     timerEndTsMs = null;
     timerDoneAlert = false;
+    unawaited(bgManager.timer.stop());
     baseDurationSec = sec;
     pausedRemainingMs = sec * 1000;
     if (label != null) timerLabel = label;
@@ -669,6 +678,7 @@ class AppController extends ChangeNotifier {
           : swAccumulatedMs;
       swStartTsMs = null;
       swRunning = false;
+      unawaited(bgManager.stopwatch.pause(swAccumulatedMs));
       feedback.hapticLight();
       _ensureTicker();
       notifyListeners();
@@ -679,6 +689,11 @@ class AppController extends ChangeNotifier {
       swStartTsMs = now;
       tickNowMs = now;
       swRunning = true;
+      unawaited(bgManager.notifications.ensurePermission());
+      unawaited(bgManager.stopwatch.start(
+        startTsMs: swStartTsMs!,
+        accumulatedMs: swAccumulatedMs,
+      ));
       feedback.hapticLight();
       _ensureTicker();
       notifyListeners();
@@ -745,6 +760,7 @@ class AppController extends ChangeNotifier {
     swRunning = false;
     swAccumulatedMs = 0;
     swStartTsMs = null;
+    unawaited(bgManager.stopwatch.stop());
     laps = [];
     editingLapId = null;
     feedback.hapticSelection();
@@ -806,8 +822,41 @@ class AppController extends ChangeNotifier {
     return rows.join('\n');
   }
 
+  void _syncFromNativeBackground(Map<String, dynamic> bg) {
+    final bgMode = bg['mode'] as String? ?? 'none';
+    final bgRunning = bg['running'] as bool? ?? false;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    tickNowMs = now;
+
+    if (bgMode == 'timer') {
+      timerRunning = bgRunning;
+      if (bgRunning) {
+        final endMs = (bg['timerEndMs'] as num?)?.toInt() ?? 0;
+        if (endMs > now) {
+          timerEndTsMs = endMs;
+          pausedRemainingMs = endMs - now;
+        } else {
+          timerRunning = false;
+          timerEndTsMs = null;
+          pausedRemainingMs = 0;
+          timerDoneAlert = true;
+        }
+      } else {
+        timerEndTsMs = null;
+        pausedRemainingMs = (bg['timerPausedRemMs'] as num?)?.toInt() ?? pausedRemainingMs;
+      }
+    } else if (bgMode == 'stopwatch') {
+      swRunning = bgRunning;
+      swAccumulatedMs = (bg['swAccumMs'] as num?)?.toInt() ?? swAccumulatedMs;
+      swStartTsMs = bgRunning ? ((bg['swStartMs'] as num?)?.toInt() ?? now) : null;
+    }
+    _ensureTicker();
+    notifyListeners();
+  }
+
   @override
   void dispose() {
+    bgManager.dispose();
     _ticker?.cancel();
     _toastTimer?.cancel();
     _pixelShiftTimer?.cancel();

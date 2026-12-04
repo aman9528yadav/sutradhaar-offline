@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../notifications/app_notification_hub.dart';
 import '../models/note_models.dart';
 import '../services/feedback_service.dart';
 import '../theme/app_theme.dart';
@@ -110,7 +111,40 @@ class NotesController extends ChangeNotifier {
         _storageKeyNotes,
         jsonEncode(_notes.map((n) => n.toJson()).toList()),
       );
+      unawaited(_rescheduleNoteReminders());
     } catch (_) {}
+  }
+
+  Future<void> _rescheduleNoteReminders() async {
+    final enabled = await AppNotificationHub.instance.isToggleEnabled(AppNotificationHub.toggleNotes);
+    if (!enabled) return;
+    final now = DateTime.now();
+    for (final n in _notes) {
+      final nid = 300000 + (n.id.hashCode.abs() % 80000);
+      final dueStr = n.dueLabel;
+      if (n.trashed || n.archived || dueStr.isEmpty) {
+        await AppNotificationHub.instance.cancel(nid);
+        continue;
+      }
+      final parts = dueStr.split('-');
+      if (parts.length != 3) continue;
+      final y = int.tryParse(parts[0]);
+      final m = int.tryParse(parts[1]);
+      final d = int.tryParse(parts[2]);
+      if (y == null || m == null || d == null) continue;
+      final trigger = DateTime(y, m, d, 9, 0);
+      if (trigger.isAfter(now)) {
+        await AppNotificationHub.instance.scheduleExact(
+          id: nid,
+          title: 'Note Due: ${n.title.isEmpty ? "Untitled" : n.title}',
+          body: 'Scheduled reminder for today',
+          scheduledTime: trigger,
+          channelId: AppNotificationHub.channelNotes,
+          channelName: 'Notes Due Reminders',
+          payload: 'note:${n.id}',
+        );
+      }
+    }
   }
 
   void showToast(String message) {

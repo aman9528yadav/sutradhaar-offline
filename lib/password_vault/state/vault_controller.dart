@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/credential.dart';
 import '../services/feedback_service.dart';
@@ -10,18 +11,40 @@ import '../services/security_engine.dart';
 
 class VaultController extends ChangeNotifier {
   static const String _storageKey = 'sutradhaar_password_vault_v1';
+  static const FlutterSecureStorage _secureStorage = FlutterSecureStorage();
   bool _initialized = false;
 
   Future<void> init() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_storageKey);
+      String? raw;
+      try {
+        raw = await _secureStorage.read(key: _storageKey);
+      } catch (_) {
+        raw = null;
+      }
+
+      // Migrate legacy plain-text SharedPreferences data once.
+      if (raw == null || raw.isEmpty) {
+        final prefs = await SharedPreferences.getInstance();
+        final legacy = prefs.getString(_storageKey);
+        if (legacy != null && legacy.isNotEmpty) {
+          raw = legacy;
+          try {
+            await _secureStorage.write(key: _storageKey, value: legacy);
+            await prefs.remove(_storageKey);
+          } catch (_) {}
+        }
+      }
+
       if (raw != null && raw.isNotEmpty) {
-        final list = jsonDecode(raw) as List<dynamic>;
-        _credentials = list
-            .whereType<Map<String, dynamic>>()
-            .map(Credential.fromJson)
-            .toList();
+        final decoded = jsonDecode(raw);
+        if (decoded is List) {
+          final list = decoded
+              .whereType<Map<String, dynamic>>()
+              .map(Credential.fromJson)
+              .toList();
+          if (list.isNotEmpty) _credentials = list;
+        }
       }
     } catch (_) {}
     _initialized = true;
@@ -30,13 +53,19 @@ class VaultController extends ChangeNotifier {
 
   Future<void> _saveLocal() async {
     if (!_initialized) return;
+    final payload = jsonEncode(_credentials.map((c) => c.toJson()).toList());
     try {
+      await _secureStorage.write(key: _storageKey, value: payload);
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(
-        _storageKey,
-        jsonEncode(_credentials.map((c) => c.toJson()).toList()),
-      );
-    } catch (_) {}
+      if (prefs.containsKey(_storageKey)) {
+        await prefs.remove(_storageKey);
+      }
+    } catch (_) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(_storageKey, payload);
+      } catch (_) {}
+    }
   }
 
   @override

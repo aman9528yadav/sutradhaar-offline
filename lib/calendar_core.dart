@@ -5,6 +5,7 @@ import 'package:flutter/physics.dart';
 import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'notifications/app_notification_hub.dart';
 
 // ============================================================================
 // 1. UTF-8 Symbol Constants & Exact Tailwind Color Tokens
@@ -971,6 +972,7 @@ class CalendarEvent {
   final String recurrence;
   final List<int> repeatWeekdays;
   final String reminder;
+  final String alertMode; // 'notification' | 'alarm'
 
   const CalendarEvent({
     required this.id,
@@ -987,6 +989,7 @@ class CalendarEvent {
     this.recurrence = 'none',
     this.repeatWeekdays = const [],
     this.reminder = '15m',
+    this.alertMode = 'notification',
   });
 
   CalendarEvent copyWith({
@@ -1004,6 +1007,7 @@ class CalendarEvent {
     String? recurrence,
     List<int>? repeatWeekdays,
     String? reminder,
+    String? alertMode,
   }) {
     return CalendarEvent(
       id: id ?? this.id,
@@ -1020,6 +1024,7 @@ class CalendarEvent {
       recurrence: recurrence ?? this.recurrence,
       repeatWeekdays: repeatWeekdays ?? this.repeatWeekdays,
       reminder: reminder ?? this.reminder,
+      alertMode: alertMode ?? this.alertMode,
     );
   }
 
@@ -1038,6 +1043,7 @@ class CalendarEvent {
         'recurrence': recurrence,
         'repeatWeekdays': repeatWeekdays,
         'reminder': reminder,
+        'alertMode': alertMode,
       };
 
   factory CalendarEvent.fromJson(Map<String, dynamic> map) {
@@ -1061,6 +1067,7 @@ class CalendarEvent {
               .toList()
           : const [],
       reminder: map['reminder']?.toString() ?? '15m',
+      alertMode: map['alertMode']?.toString() ?? 'notification',
     );
   }
 }
@@ -2645,10 +2652,74 @@ class CalendarController extends ChangeNotifier {
     }
     selectDate(date, shouldCenter: true);
     _persistState();
+    _rescheduleUpcomingEvents();
+  }
+
+  int _notifIdForEvent(String id) => 100000 + (id.hashCode.abs() % 80000);
+
+  int _reminderOffsetMinutes(String reminder) {
+    switch (reminder) {
+      case '0m':
+      case 'at_time':
+        return 0;
+      case '5m':
+        return 5;
+      case '10m':
+        return 10;
+      case '15m':
+        return 15;
+      case '30m':
+        return 30;
+      case '1h':
+      case '60m':
+        return 60;
+      default:
+        return -1; // 'none'
+    }
+  }
+
+  Future<void> _rescheduleUpcomingEvents() async {
+    final enabled = await AppNotificationHub.instance.isToggleEnabled(AppNotificationHub.toggleCalendar);
+    if (!enabled) return;
+    final now = DateTime.now();
+    for (final evt in events) {
+      final nid = _notifIdForEvent(evt.id);
+      final offsetMin = _reminderOffsetMinutes(evt.reminder);
+      if (evt.completed || offsetMin < 0) {
+        await AppNotificationHub.instance.cancel(nid);
+        continue;
+      }
+      final dateParts = evt.date.split('-');
+      final timeParts = evt.startTime.split(':');
+      if (dateParts.length != 3 || timeParts.length < 2) continue;
+      final y = int.tryParse(dateParts[0]);
+      final m = int.tryParse(dateParts[1]);
+      final d = int.tryParse(dateParts[2]);
+      final hh = int.tryParse(timeParts[0]);
+      final mm = int.tryParse(timeParts[1]);
+      if (y == null || m == null || d == null || hh == null || mm == null) continue;
+      final startDt = DateTime(y, m, d, hh, mm);
+      final triggerDt = startDt.subtract(Duration(minutes: offsetMin));
+      if (triggerDt.isAfter(now)) {
+        await AppNotificationHub.instance.scheduleExact(
+          id: nid,
+          title: evt.title,
+          body: offsetMin == 0
+              ? 'Starting now (${evt.startTime})'
+              : 'Starts in $offsetMin min (${evt.startTime})',
+          scheduledTime: triggerDt,
+          channelId: AppNotificationHub.channelCalendar,
+          channelName: 'Calendar & Panchang',
+          mode: evt.alertMode == 'alarm' ? AlertMode.alarm : AlertMode.notification,
+          payload: 'calendar:${evt.id}',
+        );
+      }
+    }
   }
 
   void deleteEvent(String id) {
     events = events.where((item) => item.id != id).toList();
+    AppNotificationHub.instance.cancel(_notifIdForEvent(id));
     notifyListeners();
     _persistState();
   }

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
+import '../../notifications/app_notification_hub.dart';
 
 import '../models/warranty_models.dart';
 import '../services/feedback_service.dart';
@@ -427,6 +428,7 @@ class VaultController extends ChangeNotifier {
         _isFormOpen = false;
         _editingWarranty = null;
         _storage.saveWarranties(_warranties);
+        unawaited(_rescheduleWarrantyReminders());
         notifyListeners();
 
       case DeleteWarrantyEvent(:final id):
@@ -436,6 +438,7 @@ class VaultController extends ChangeNotifier {
           _selectedWarrantyId = null;
         }
         _storage.saveWarranties(_warranties);
+        unawaited(_rescheduleWarrantyReminders());
         VaultFeedback.alert();
         showToast('Warranty archived/deleted');
 
@@ -510,6 +513,7 @@ class VaultController extends ChangeNotifier {
           return item;
         }).toList();
         _storage.saveWarranties(_warranties);
+        unawaited(_rescheduleWarrantyReminders());
         VaultFeedback.alert();
         showToast('Claim entry removed');
 
@@ -659,6 +663,39 @@ class VaultController extends ChangeNotifier {
     } catch (_) {
       await Clipboard.setData(ClipboardData(text: content));
       showToast('${asCsv ? 'CSV' : 'JSON'} copied to clipboard');
+    }
+  }
+
+  Future<void> _rescheduleWarrantyReminders() async {
+    final enabled = await AppNotificationHub.instance.isToggleEnabled(AppNotificationHub.toggleWarranty);
+    if (!enabled) return;
+    final now = DateTime.now();
+    const offsets = [30, 7, 1];
+    for (final w in _warranties) {
+      final expiry = DateTime.tryParse(w.expirationDate);
+      for (var i = 0; i < offsets.length; i++) {
+        final nid = 400000 + ((w.id.hashCode.abs() + i) % 80000);
+        if (w.isClaimed || expiry == null) {
+          await AppNotificationHub.instance.cancel(nid);
+          continue;
+        }
+        final daysBefore = offsets[i];
+        final trigger = DateTime(expiry.year, expiry.month, expiry.day, 9, 0)
+            .subtract(Duration(days: daysBefore));
+        if (trigger.isAfter(now)) {
+          await AppNotificationHub.instance.scheduleExact(
+            id: nid,
+            title: 'Warranty Expiring: ${w.name}',
+            body: daysBefore == 1
+                ? 'Expires tomorrow!'
+                : 'Expires in $daysBefore days',
+            scheduledTime: trigger,
+            channelId: AppNotificationHub.channelWarranty,
+            channelName: 'Warranty Alerts',
+            payload: 'warranty:${w.id}',
+          );
+        }
+      }
     }
   }
 
