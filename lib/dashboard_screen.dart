@@ -155,11 +155,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 Clipboard.setData(ClipboardData(text: copyText));
               }
               Navigator.of(context).pop();
+              final dark = _bentoCtrl.isDark;
               switch (item.type) {
                 case HistoryToolType.calculator:
-                  _openRealTool('calculator', tool);
+                  _openWidget(CalculatorScreen(
+                    darkMode: dark,
+                    initialExpression: item.expression,
+                  ));
                 case HistoryToolType.converter:
-                  _openRealTool('converter', tool);
+                  _openWidget(ConverterToolPage(
+                    initialInput: item.fromValue,
+                  ));
                 case HistoryToolType.timer:
                   _openRealTool('timer', tool);
                 case HistoryToolType.stopwatch:
@@ -167,7 +173,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 case HistoryToolType.datecalc:
                   _openRealTool('datecalc', tool);
                 case HistoryToolType.qrcode:
-                  _openRealTool('qr', tool);
+                  _openWidget(QrSuiteScreen(
+                    darkMode: dark,
+                    initialPayload: item.payload,
+                  ));
                 case HistoryToolType.all:
                   break;
               }
@@ -941,7 +950,7 @@ class _ComingSoonBanner extends StatelessWidget {
           end: Alignment.bottomRight,
           colors: [
             accent.withValues(alpha: t.isDark ? 0.16 : 0.12),
-            t.surface,
+            t.isDark ? const Color(0xFF121620) : Colors.white,
           ],
         ),
         border: Border.all(color: accent.withValues(alpha: 0.45), width: 1.2),

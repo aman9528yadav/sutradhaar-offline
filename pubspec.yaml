@@ -1,7 +1,7 @@
 name: flutter_calendar_panchang
 description: Mobile-first Flutter Calendar & Indian Panchang application converted 1:1 from React/Tailwind prototype.
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.0.5+5
 
 environment:
   sdk: '>=3.3.0 <4.0.0'

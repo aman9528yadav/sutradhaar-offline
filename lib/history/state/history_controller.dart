@@ -68,10 +68,10 @@ class HistoryController extends ChangeNotifier {
                 dateGroup: 'Today',
                 timestamp: (e['timestamp'] ?? 'Today').toString(),
                 starred: e['starred'] == true,
-                fromValue: (e['fromValue'] ?? '').toString(),
-                fromUnit: (e['fromUnit'] ?? '').toString(),
-                toValue: (e['toValue'] ?? '').toString(),
-                toUnit: (e['toUnit'] ?? '').toString(),
+                fromValue: (e['fromVal'] ?? e['fromValue'] ?? '').toString(),
+                fromUnit: (e['fromSymbol'] ?? e['fromUnit'] ?? '').toString(),
+                toValue: (e['toVal'] ?? e['toValue'] ?? '').toString(),
+                toUnit: (e['toSymbol'] ?? e['toUnit'] ?? '').toString(),
                 rateInfo: (e['category'] ?? '').toString(),
               ));
             }

@@ -10,7 +10,8 @@ import 'widgets/overlays.dart';
 
 class QrSuiteScreen extends StatefulWidget {
   final bool darkMode;
-  const QrSuiteScreen({super.key, this.darkMode = false});
+  final String? initialPayload;
+  const QrSuiteScreen({super.key, this.darkMode = false, this.initialPayload});
 
   @override
   State<QrSuiteScreen> createState() => _QrSuiteScreenState();
@@ -18,6 +19,14 @@ class QrSuiteScreen extends StatefulWidget {
 
 class _QrSuiteScreenState extends State<QrSuiteScreen> {
   final QrSuiteController _controller = QrSuiteController();
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialPayload != null && widget.initialPayload!.isNotEmpty) {
+      _controller.updateField(() => _controller.textInput = widget.initialPayload!);
+    }
+  }
 
   @override
   void dispose() {

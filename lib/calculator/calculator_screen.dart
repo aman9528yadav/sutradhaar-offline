@@ -5678,10 +5678,12 @@ class _AddBudgetSheetState extends State<AddBudgetSheet> {
 
 class CalculatorScreen extends StatefulWidget {
   final bool darkMode;
+  final String? initialExpression;
 
   const CalculatorScreen({
     super.key,
     this.darkMode = false,
+    this.initialExpression,
   });
 
   @override
@@ -5702,6 +5704,9 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
     await _storage.init();
     if (!mounted) return;
     final ctrl = CalculatorController(_storage);
+    if (widget.initialExpression != null && widget.initialExpression!.isNotEmpty) {
+      ctrl.insertHistoryResult(widget.initialExpression!);
+    }
     setState(() {
       _controller = ctrl;
     });
