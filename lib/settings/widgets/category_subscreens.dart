@@ -1,6 +1,13 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../../auth/sutradhaar_id_screen.dart'
+    show SutradhaarIdController, SutradhaarIdScreen;
 import '../models/settings_models.dart';
+import '../../security/security_controller.dart';
+import '../../security/security_dashboard_view.dart';
 import '../services/feedback_service.dart';
 import '../state/settings_controller.dart';
 import '../theme/sutradhaar_theme.dart';
@@ -857,87 +864,71 @@ class _AccountSection extends StatefulWidget {
   State<_AccountSection> createState() => _AccountSectionState();
 }
 
+/// Profile sourced from Sutradhaar ID (`sutradhaar_id_session_v1`).
+/// No fake placeholder data; UI-only (no real auth backend).
 class _AccountSectionState extends State<_AccountSection> {
-  bool _editingProfile = false;
-  bool _editingPassword = false;
-
-  late TextEditingController _nameCtrl;
-  late TextEditingController _emailCtrl;
-  late TextEditingController _roleCtrl;
-
-  final TextEditingController _currentPassCtrl = TextEditingController();
-  final TextEditingController _newPassCtrl = TextEditingController();
-  String? _passwordError;
+  bool _loading = true;
+  Map<String, dynamic>? _id;
 
   @override
   void initState() {
     super.initState();
-    final s = widget.controller.state;
-    _nameCtrl = TextEditingController(text: s.fullName);
-    _emailCtrl = TextEditingController(text: s.email);
-    _roleCtrl = TextEditingController(text: s.role);
+    _loadIdProfile();
   }
 
-  @override
-  void dispose() {
-    _nameCtrl.dispose();
-    _emailCtrl.dispose();
-    _roleCtrl.dispose();
-    _currentPassCtrl.dispose();
-    _newPassCtrl.dispose();
-    super.dispose();
+  Future<void> _loadIdProfile() async {
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final String? raw = prefs.getString('sutradhaar_id_session_v1');
+      if (raw != null && raw.isNotEmpty) {
+        final dynamic d = jsonDecode(raw);
+        if (d is Map<String, dynamic>) _id = d;
+      } else {
+        _id = null;
+      }
+    } catch (_) {
+      _id = null;
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
-  void _saveProfile() {
-    final name = _nameCtrl.text.trim();
-    final email = _emailCtrl.text.trim();
-    final role = _roleCtrl.text.trim();
-    if (name.isEmpty || !email.contains('@')) {
-      widget.controller.showToast(
-        'Enter a valid name and email address',
-        isError: true,
-      );
-      return;
-    }
-    widget.controller.updateState(
-      widget.controller.state.copyWith(
-        fullName: name,
-        email: email,
-        role: role.isEmpty ? 'Member' : role,
-      ),
-      toastText: 'Profile details updated',
-      feedback: FeedbackKind.success,
-    );
-    setState(() => _editingProfile = false);
+  void _openSutradhaarId(SutradhaarThemeTokens t) {
+    Navigator.of(context)
+        .push(MaterialPageRoute<void>(
+          builder: (_) => SutradhaarIdScreen(
+            controller: SutradhaarIdController(initialDarkMode: t.isDark),
+            onBack: () => Navigator.of(context).pop(),
+          ),
+        ))
+        .then((_) => _loadIdProfile());
   }
 
-  void _updatePassword() {
-    final curr = _currentPassCtrl.text;
-    final next = _newPassCtrl.text;
-    if (curr.isEmpty) {
-      setState(() => _passwordError = 'Enter your current password');
-      return;
-    }
-    if (next.length < 8) {
-      setState(() => _passwordError = 'New password must be at least 8 characters');
-      return;
-    }
-    setState(() {
-      _passwordError = null;
-      _editingPassword = false;
-      _currentPassCtrl.clear();
-      _newPassCtrl.clear();
-    });
-    widget.controller.showToast(
-      'Password updated successfully',
-      feedback: FeedbackKind.success,
-    );
+  static String _initials(String name) {
+    final List<String> parts =
+        name.trim().split(RegExp(r"\s+")).where((p) => p.isNotEmpty).toList();
+    if (parts.isEmpty) return '?';
+    if (parts.length == 1) return parts.first[0].toUpperCase();
+    return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
   }
+
+  String _s(String key) => (_id?[key] ?? '').toString();
 
   @override
   Widget build(BuildContext context) {
-    final s = widget.controller.state;
-    final t = widget.controller.tokens;
+    final SettingsController controller = widget.controller;
+    final SutradhaarThemeTokens t = controller.tokens;
+
+    final bool signedIn = !_loading && _id != null;
+    final String name = signedIn
+        ? (_s('name').isNotEmpty ? _s('name') : _s('username'))
+        : '';
+    final String email = signedIn ? _s('email') : '';
+    final String username = signedIn ? _s('username') : '';
+    final String tier = signedIn ? _s('membershipTier') : '';
+    final String memberSince = signedIn ? _s('memberSince') : '';
+    final bool twoFactor = signedIn && _id!['twoFactor'] == true;
+    final bool biometric = signedIn && _id!['biometricEnabled'] == true;
 
     return Column(
       children: [
@@ -947,155 +938,98 @@ class _AccountSectionState extends State<_AccountSection> {
           children: [
             Padding(
               padding: const EdgeInsets.all(15),
-              child: Column(
+              child: Row(
                 children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 48,
-                        height: 48,
-                        decoration: BoxDecoration(
-                          color: t.accent,
-                          borderRadius: BorderRadius.circular(15),
-                        ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          s.initials,
-                          style: TextStyle(
-                            color: t.onAccent,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 16 * t.textScaleFactor,
-                          ),
-                        ),
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: t.accent,
+                      borderRadius: BorderRadius.circular(15),
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      signedIn ? _initials(name) : '?',
+                      style: TextStyle(
+                        color: t.onAccent,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 16 * t.textScaleFactor,
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(s.fullName,
-                                style: t.bodyStyle(15, weight: FontWeight.w700)),
-                            const SizedBox(height: 2),
-                            Text(s.email,
-                                style: t.bodyStyle(12,
-                                    weight: FontWeight.w400, color: t.textSecondary)),
-                            const SizedBox(height: 2),
-                            Text(s.role,
-                                style: TextStyle(
-                                  fontSize: 11.5 * t.textScaleFactor,
-                                  fontWeight: FontWeight.w600,
-                                  color: t.accent,
-                                )),
-                          ],
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: () {
-                          setState(() {
-                            _editingProfile = !_editingProfile;
-                            if (_editingProfile) {
-                              _nameCtrl.text = s.fullName;
-                              _emailCtrl.text = s.email;
-                              _roleCtrl.text = s.role;
-                            }
-                          });
-                        },
-                        style: TextButton.styleFrom(
-                          backgroundColor: t.pillBackground,
-                          foregroundColor: t.textPrimary,
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 12, vertical: 7),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                        ),
-                        child: Text(
-                          _editingProfile ? 'Close' : 'Edit',
-                          style: TextStyle(
-                            fontSize: 12 * t.textScaleFactor,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
-                  AnimatedSize(
-                    duration: const Duration(milliseconds: 240),
-                    curve: Curves.easeInOutCubic,
-                    child: _editingProfile
-                        ? Padding(
-                            padding: const EdgeInsets.only(top: 14),
-                            child: Column(
-                              children: [
-                                _themedInput(
-                                    controller: _nameCtrl,
-                                    label: 'Full Name',
-                                    tokens: t),
-                                const SizedBox(height: 10),
-                                _themedInput(
-                                    controller: _emailCtrl,
-                                    label: 'Email Address',
-                                    tokens: t),
-                                const SizedBox(height: 10),
-                                _themedInput(
-                                    controller: _roleCtrl,
-                                    label: 'Role / Title',
-                                    tokens: t),
-                                const SizedBox(height: 12),
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: OutlinedButton(
-                                        onPressed: () => setState(
-                                            () => _editingProfile = false),
-                                        style: OutlinedButton.styleFrom(
-                                          foregroundColor: t.textSecondary,
-                                          side: BorderSide(color: t.borderStrong),
-                                          shape: RoundedRectangleBorder(
-                                            borderRadius:
-                                                BorderRadius.circular(11),
-                                          ),
-                                        ),
-                                        child: const Text('Cancel'),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: ElevatedButton(
-                                        onPressed: _saveProfile,
-                                        style: ElevatedButton.styleFrom(
-                                          backgroundColor: t.accent,
-                                          foregroundColor: t.onAccent,
-                                          elevation: 0,
-                                          shape: RoundedRectangleBorder(
-                                            borderRadius:
-                                                BorderRadius.circular(11),
-                                          ),
-                                        ),
-                                        child: const Text('Save Profile'),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _loading
+                              ? 'Loading...'
+                              : (signedIn ? name : 'Not signed in'),
+                          style: t.bodyStyle(15, weight: FontWeight.w700),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          signedIn && email.isNotEmpty ? email : 'Sutradhaar ID',
+                          style: t.bodyStyle(12,
+                              weight: FontWeight.w400, color: t.textSecondary),
+                        ),
+                        if (signedIn && tier.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            '$tier${memberSince.isNotEmpty ? ' - since $memberSince' : ''}',
+                            style: TextStyle(
+                              fontSize: 11.5 * t.textScaleFactor,
+                              fontWeight: FontWeight.w600,
+                              color: t.accent,
                             ),
-                          )
-                        : const SizedBox.shrink(),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => _openSutradhaarId(t),
+                    style: TextButton.styleFrom(
+                      backgroundColor: t.pillBackground,
+                      foregroundColor: t.textPrimary,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 7),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    child: Text(
+                      signedIn ? 'Manage' : 'Sign in',
+                      style: TextStyle(
+                        fontSize: 12 * t.textScaleFactor,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   ),
                 ],
               ),
             ),
-            SettingSegmentedRow(
-              glyph: AppGlyph.building,
-              title: 'Active Workspace',
-              subtitle: 'Switch organization context',
-              options: const ['Sutradhaar Core', 'Design Lab', 'Personal'],
-              selected: s.workspace,
-              onSelected: (val) => widget.controller.updateState(
-                s.copyWith(workspace: val),
-                toastText: 'Switched to $val',
+            if (!_loading && !signedIn)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(15, 0, 15, 12),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () => _openSutradhaarId(t),
+                    icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
+                    label: const Text('Create account / Sign in with Sutradhaar ID'),
+                  ),
+                ),
               ),
-              tokens: t,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(15, 0, 15, 12),
+              child: Text(
+                signedIn
+                    ? 'Profile is read from your Sutradhaar ID. Manage name, email, username, security (2FA ${twoFactor ? 'on' : 'off'}, biometric ${biometric ? 'on' : 'off'}, password) in Sutradhaar ID. No fake data; UI-only, no separate backend.${username.isNotEmpty ? ' @$username' : ''}'
+                    : 'No profile data. Sign in or create a Sutradhaar ID account; nothing fake is shown. UI-only, no separate backend.',
+                style: t.bodyStyle(11, weight: FontWeight.w400, color: t.textSecondary),
+              ),
             ),
           ],
         ),
@@ -1104,123 +1038,45 @@ class _AccountSectionState extends State<_AccountSection> {
           sectionLabel: 'Credentials & Session',
           tokens: t,
           children: [
-            Padding(
-              padding: const EdgeInsets.all(15),
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 34,
-                        height: 34,
-                        decoration: BoxDecoration(
-                          color: t.pillBackground,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        alignment: Alignment.center,
-                        child:
-                            AppIcon(AppGlyph.keyRound, size: 17, color: t.textSecondary),
+            InkWell(
+              onTap: () => _openSutradhaarId(t),
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: 15,
+                  vertical: t.rowVerticalPadding,
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: t.pillBackground,
+                        borderRadius: BorderRadius.circular(10),
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('Account Password',
-                                style: t.bodyStyle(14, weight: FontWeight.w600)),
-                            const SizedBox(height: 2),
-                            Text('Last changed 34 days ago',
-                                style: t.bodyStyle(12,
-                                    weight: FontWeight.w400, color: t.textSecondary)),
-                          ],
-                        ),
+                      alignment: Alignment.center,
+                      child: AppIcon(AppGlyph.keyRound, size: 17, color: t.textSecondary),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Account & Security',
+                              style: t.bodyStyle(14, weight: FontWeight.w600)),
+                          const SizedBox(height: 2),
+                          Text('Password, 2FA, biometric in Sutradhaar ID',
+                              style: t.bodyStyle(12,
+                                  weight: FontWeight.w400, color: t.textSecondary)),
+                        ],
                       ),
-                      TextButton(
-                        onPressed: () => setState(() {
-                          _editingPassword = !_editingPassword;
-                          _passwordError = null;
-                        }),
-                        style: TextButton.styleFrom(
-                          backgroundColor: t.pillBackground,
-                          foregroundColor: t.textPrimary,
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 12, vertical: 7),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                        ),
-                        child: Text(
-                          _editingPassword ? 'Cancel' : 'Change',
-                          style: TextStyle(
-                            fontSize: 12 * t.textScaleFactor,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  AnimatedSize(
-                    duration: const Duration(milliseconds: 240),
-                    curve: Curves.easeInOutCubic,
-                    child: _editingPassword
-                        ? Padding(
-                            padding: const EdgeInsets.only(top: 14),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                _themedInput(
-                                  controller: _currentPassCtrl,
-                                  label: 'Current Password',
-                                  obscure: true,
-                                  tokens: t,
-                                ),
-                                const SizedBox(height: 10),
-                                _themedInput(
-                                  controller: _newPassCtrl,
-                                  label: 'New Password (min 8 chars)',
-                                  obscure: true,
-                                  tokens: t,
-                                ),
-                                if (_passwordError != null) ...[
-                                  const SizedBox(height: 6),
-                                  Text(
-                                    _passwordError!,
-                                    style: TextStyle(
-                                      fontSize: 11.5 * t.textScaleFactor,
-                                      color: t.danger,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ],
-                                const SizedBox(height: 12),
-                                SizedBox(
-                                  width: double.infinity,
-                                  child: ElevatedButton(
-                                    onPressed: _updatePassword,
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: t.accent,
-                                      foregroundColor: t.onAccent,
-                                      elevation: 0,
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(11),
-                                      ),
-                                    ),
-                                    child: const Text('Update Password'),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          )
-                        : const SizedBox.shrink(),
-                  ),
-                ],
+                    ),
+                  ],
+                ),
               ),
             ),
             InkWell(
-              onTap: () => widget.controller.showToast(
-                'Signed out of current preview session',
-                feedback: FeedbackKind.medium,
-              ),
+              onTap: () => _openSutradhaarId(t),
               child: Padding(
                 padding: EdgeInsets.symmetric(
                   horizontal: 15,
@@ -1240,9 +1096,8 @@ class _AccountSectionState extends State<_AccountSection> {
                     ),
                     const SizedBox(width: 12),
                     Text(
-                      'Sign Out of Sutradhaar',
-                      style: t.bodyStyle(14,
-                          weight: FontWeight.w600, color: t.danger),
+                      'Manage / Sign out in Sutradhaar ID',
+                      style: t.bodyStyle(14, weight: FontWeight.w600, color: t.danger),
                     ),
                   ],
                 ),
@@ -1253,40 +1108,7 @@ class _AccountSectionState extends State<_AccountSection> {
       ],
     );
   }
-
-  Widget _themedInput({
-    required TextEditingController controller,
-    required String label,
-    required SutradhaarThemeTokens tokens,
-    bool obscure = false,
-  }) {
-    return TextField(
-      controller: controller,
-      obscureText: obscure,
-      style: tokens.bodyStyle(13.5, weight: FontWeight.w500),
-      decoration: InputDecoration(
-        labelText: label,
-        labelStyle: TextStyle(
-          fontSize: 12.5 * tokens.textScaleFactor,
-          color: tokens.textSecondary,
-        ),
-        filled: true,
-        fillColor: tokens.pillBackground,
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(11),
-          borderSide: BorderSide(color: tokens.borderSubtle),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(11),
-          borderSide: BorderSide(color: tokens.accent, width: 1.5),
-        ),
-      ),
-    );
-  }
 }
-
 class _NotificationsSection extends StatelessWidget {
   final SettingsController controller;
 
@@ -1506,15 +1328,28 @@ class _TimePillButton extends StatelessWidget {
   }
 }
 
-class _PrivacySection extends StatelessWidget {
+class _PrivacySection extends StatefulWidget {
   final SettingsController controller;
 
   const _PrivacySection({required this.controller});
 
   @override
+  State<_PrivacySection> createState() => _PrivacySectionState();
+}
+
+class _PrivacySectionState extends State<_PrivacySection> {
+  final SecurityController _sec = SecurityController.instance;
+
+  @override
+  void initState() {
+    super.initState();
+    // ignore: discarded_futures
+    _sec.loadFromStorage();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final s = controller.state;
-    final t = controller.tokens;
+    final SutradhaarThemeTokens t = widget.controller.tokens;
 
     return Column(
       children: [
@@ -1522,141 +1357,54 @@ class _PrivacySection extends StatelessWidget {
           sectionLabel: 'Account Protection',
           tokens: t,
           children: [
-            SettingToggleRow(
-              glyph: AppGlyph.lock,
-              title: 'Two-Factor Authentication (2FA)',
-              subtitle: s.twoFactorEnabled
-                  ? 'Authenticator app verified'
-                  : 'Recommended for workspace security',
-              value: s.twoFactorEnabled,
-              onChanged: (val) => controller.updateState(
-                s.copyWith(twoFactorEnabled: val),
-                toastText: val ? '2FA protection enabled' : '2FA disabled',
-              ),
-              tokens: t,
+            ListenableBuilder(
+              listenable: _sec,
+              builder: (context, _) {
+                final s = _sec.settings;
+                return Column(
+                  children: [
+                    SwitchListTile(
+                      title: const Text('App Lock'),
+                      subtitle: Text(
+                        s.pinIsSet ? '4-digit PIN saved locally' : 'Set a 4-digit PIN to enable',
+                      ),
+                      value: s.appLockEnabled,
+                      onChanged: (v) async {
+                        final ok = await _sec.setMasterLock(v);
+                        if (!ok && mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Set a 4-digit PIN first')),
+                          );
+                        }
+                      },
+                    ),
+                    ListTile(
+                      title: const Text('App lock settings'),
+                      subtitle: const Text('PIN, biometric, per-app lock'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => SecurityDashboardView(controller: _sec),
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
-            SettingToggleRow(
-              glyph: AppGlyph.fingerprint,
-              title: 'Biometric App Lock',
-              subtitle: 'Require Face ID / Fingerprint on launch',
-              value: s.biometricLock,
-              onChanged: (val) => controller.updateState(
-                s.copyWith(biometricLock: val),
-                toastText:
-                    val ? 'Biometric lock enabled' : 'Biometric lock turned off',
+            Padding(
+              padding: const EdgeInsets.all(15),
+              child: Text(
+                'App lock uses a real 4-digit PIN saved locally. Biometric toggles are UI-only (not wired to local_auth). No dummy data. Per-app lock for Calculator, Vault, Habit, etc. inside app lock settings.',
+                style: t.bodyStyle(11.5, weight: FontWeight.w400, color: t.textSecondary),
               ),
-              tokens: t,
-            ),
-            SettingToggleRow(
-              glyph: AppGlyph.barChart,
-              title: 'Anonymous Diagnostics',
-              subtitle: 'Share crash telemetry to improve Sutradhaar',
-              value: s.shareDiagnostics,
-              onChanged: (val) => controller.updateState(
-                s.copyWith(shareDiagnostics: val),
-                toastText: val
-                    ? 'Diagnostic sharing enabled'
-                    : 'Diagnostic sharing disabled',
-              ),
-              tokens: t,
             ),
           ],
-        ),
-        const SizedBox(height: 16),
-        SettingsSectionCard(
-          sectionLabel: 'Active Sessions (${s.activeSessions.length})',
-          tokens: t,
-          children: s.activeSessions.map((session) {
-            final AppGlyph deviceGlyph = switch (session.deviceType) {
-              'laptop' => AppGlyph.laptop,
-              'tablet' => AppGlyph.tablet,
-              _ => AppGlyph.smartphone,
-            };
-            return Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 12),
-              child: Row(
-                children: [
-                  Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: session.isCurrent ? t.accentSoft : t.pillBackground,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    alignment: Alignment.center,
-                    child: AppIcon(
-                      deviceGlyph,
-                      size: 17,
-                      color: session.isCurrent ? t.accent : t.textSecondary,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          session.deviceName,
-                          style: t.bodyStyle(13.5, weight: FontWeight.w600),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          '${session.location} • ${session.lastActive}',
-                          style: t.bodyStyle(11.5,
-                              weight: FontWeight.w400, color: t.textSecondary),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (session.isCurrent)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 9, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: t.successSoft,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        'Current',
-                        style: TextStyle(
-                          fontSize: 11 * t.textScaleFactor,
-                          fontWeight: FontWeight.w700,
-                          color: t.success,
-                        ),
-                      ),
-                    )
-                  else
-                    TextButton(
-                      onPressed: () => controller.revokeSession(session.id),
-                      style: TextButton.styleFrom(
-                        backgroundColor: t.dangerSoft,
-                        foregroundColor: t.danger,
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 5),
-                        minimumSize: Size.zero,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                      ),
-                      child: Text(
-                        'Revoke',
-                        style: TextStyle(
-                          fontSize: 11.5 * t.textScaleFactor,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            );
-          }).toList(),
         ),
       ],
     );
   }
 }
-
 class _AiSection extends StatelessWidget {
   final SettingsController controller;
 
@@ -1949,17 +1697,39 @@ class _StorageSection extends StatelessWidget {
                 ],
               ),
             ),
-            SettingToggleRow(
-              glyph: AppGlyph.cloud,
-              title: 'Cloud Auto-Backup',
-              subtitle: 'Last synced today at 11:30 AM',
-              value: s.cloudAutoBackup,
-              onChanged: (val) => controller.updateState(
-                s.copyWith(cloudAutoBackup: val),
-                toastText:
-                    val ? 'Cloud auto-backup active' : 'Cloud auto-backup paused',
+
+          ],
+        ),
+        const SizedBox(height: 16),
+
+        // Backup & Restore (full local export of ALL app data + restore)
+        SettingsSectionCard(
+          sectionLabel: 'Backup & Restore',
+          tokens: t,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(15, 4, 15, 10),
+              child: Text(
+                'Exports everything stored locally (all apps, including habit & streak history, calendar, notes, khata, warranty, settings...) as one JSON file. '
+                'NOT encrypted. Password Vault secure data and image attachments are not included. '
+                'Restore replaces current data; a safety snapshot is saved first. Restart app after restoring.',
+                style: t.bodyStyle(11.5, weight: FontWeight.w400, color: t.textSecondary),
               ),
+            ),
+            _ActionRow(
+              glyph: AppGlyph.save,
+              title: 'Backup Now',
+              subtitle: 'Export everything to a shareable JSON file',
               tokens: t,
+              onTap: () => controller.backupNow(),
+            ),
+            _ActionRow(
+              glyph: AppGlyph.rotateCcw,
+              title: 'Restore from Backup',
+              subtitle: 'Pick a Sutradhaar backup JSON and restore all data',
+              isDanger: true,
+              tokens: t,
+              onTap: () => controller.restoreBackupFlow(),
             ),
           ],
         ),
@@ -1976,24 +1746,6 @@ class _StorageSection extends StatelessWidget {
               subtitle: 'Inspect or copy portable configuration',
               tokens: t,
               onTap: () => _showExportSheet(context),
-            ),
-            _ActionRow(
-              glyph: AppGlyph.trash,
-              title: 'Clear AI & Image Cache',
-              subtitle: s.aiCacheGb > 0.05
-                  ? 'Free up ${(s.aiCacheGb - 0.02).toStringAsFixed(2)} GB of temporary files'
-                  : 'Cache is clean (0.02 GB)',
-              tokens: t,
-              onTap: controller.clearAiCache,
-            ),
-            _ActionRow(
-              glyph: AppGlyph.helpCircle,
-              title: 'Help Center & Release Notes',
-              subtitle: 'Sutradhaar v2.4.0 • Build 2026.12',
-              tokens: t,
-              onTap: () => controller.showToast(
-                'Sutradhaar v2.4.0 — All systems operational',
-              ),
             ),
             _ActionRow(
               glyph: AppGlyph.rotateCcw,

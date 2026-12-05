@@ -1350,6 +1350,8 @@ class SutradhaarIdController extends ChangeNotifier {
           : 'Today check-in paused',
       type: nextChecked ? ToastType.success : ToastType.info,
     );
+    // Persist locally so streak/check-in survives exit & restart.
+    unawaited(_persistSession());
     notifyListeners();
   }
 

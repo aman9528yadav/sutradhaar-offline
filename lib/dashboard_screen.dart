@@ -1,10 +1,13 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'apna_khata/apna_khata_screen.dart' show ApnaKhataScreen;
 import 'arthaflow/arthaflow_screen.dart' show ArthaFlowScreen;
+import 'auth/sutradhaar_id_screen.dart'
+    show SutradhaarIdController, SutradhaarIdScreen;
 import 'calculator/calculator_screen.dart' show CalculatorScreen;
 import 'calendar_core.dart';
 import 'converter/converter_entry.dart' show ConverterToolPage;
@@ -19,9 +22,17 @@ import 'mandi/main.dart' show MandiScreen;
 import 'notes/main.dart' show NotesScreen;
 import 'notifications/app_notification_hub.dart';
 import 'password_vault/main.dart' show PasswordVaultScreen;
+import 'membership/screens/membership_page.dart' show SutradhaarMembershipPage;
+import 'membership/state/membership_controller.dart' show MembershipController;
 import 'pocket_calc/models/calc_models.dart' show CalcTab;
 import 'pocket_calc/pocket_calc_entry.dart' show PocketCalcScreen;
 import 'qr_suite/main.dart' show QrSuiteScreen;
+import 'security/app_lock_guard.dart';
+import 'security/security_controller.dart';
+import 'security/security_models.dart';
+import 'settings/screens/sutradhaar_settings_shell.dart'
+    show SutradhaarSettingsShell;
+import 'settings/state/settings_controller.dart' show SettingsController;
 import 'timer_stopwatch/models/timer_models.dart' show AppMode;
 import 'timer_stopwatch/timer_stopwatch_entry.dart' show TimerStopwatchScreen;
 import 'warranty_vault/main.dart' show WarrantyVaultScreen;
@@ -91,7 +102,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       case 'calendar':
         _bentoCtrl.launchToolById('calendar');
       case 'habit':
-        _openWidget(const HabitHubApp());
+        _openWidget(AppLockGuard(controller: SecurityController.instance, section: GuardedSectionId.habit, title: 'Habit locked', child: const HabitHubApp()));
       case 'warranty':
         _bentoCtrl.launchToolById('warranty');
       case 'note':
@@ -116,7 +127,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final dark = _bentoCtrl.isDark;
     switch (toolId) {
       case 'calculator':
-        _openWidget(CalculatorScreen(darkMode: dark));
+        _openWidget(AppLockGuard(controller: SecurityController.instance, section: GuardedSectionId.calculator, title: 'Calculator locked', child: CalculatorScreen(darkMode: dark)));
       case 'calendar':
         _openWidget(widget.calendarBuilder(widget.controller));
       case 'converter':
@@ -130,7 +141,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       case 'khata':
         _openWidget(ApnaKhataScreen(darkMode: dark));
       case 'vault':
-        _openWidget(PasswordVaultScreen(darkMode: dark));
+        _openWidget(AppLockGuard(controller: SecurityController.instance, section: GuardedSectionId.vault, title: 'Vault locked', child: PasswordVaultScreen(darkMode: dark)));
       case 'emi':
         _openWidget(const PocketCalcScreen(initialTab: CalcTab.emi));
       case 'discount':
@@ -187,7 +198,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         _openWidget(NotesScreen(darkMode: dark));
       case 'habits':
       case 'copilot':
-        _openWidget(const HabitHubApp());
+        _openWidget(AppLockGuard(controller: SecurityController.instance, section: GuardedSectionId.habit, title: 'Habit locked', child: const HabitHubApp()));
     }
   }
 
@@ -288,31 +299,31 @@ class _SutradhaarShellViewState extends State<_SutradhaarShellView> {
           children: [
             Column(
               children: [
-                _TopHeader(controller: c),
+                if (c.navIndex != 2 && c.navIndex != 3 && c.navIndex != 4) _TopHeader(controller: c),
                 Expanded(
-                  child: SingleChildScrollView(
-                    controller: _mainScrollCtrl,
-                    physics: const BouncingScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(14, 8, 14, 108),
-                    child: AnimatedSwitcher(
-                      duration: reduced
-                          ? Duration.zero
-                          : const Duration(milliseconds: 220),
-                      transitionBuilder: (child, anim) => FadeTransition(
-                        opacity: anim,
-                        child: child,
-                      ),
-                      child: c.navIndex == 0
-                          ? _buildHomeTab(c)
-                          : c.navIndex == 1
-                              ? _AllToolsDeck(controller: c)
-                              : c.navIndex == 2
-                                  ? _ProTab(controller: c)
-                                  : c.navIndex == 3
-                                      ? _ProfileTab(controller: c)
-                                      : _SettingsTab(controller: c),
-                    ),
-                  ),
+                  child: c.navIndex == 2 ? _ProTab(controller: c) : c.navIndex == 3
+                      ? _ProfileTab(controller: c)
+                      : c.navIndex == 4
+                          ? _SettingsTab(controller: c)
+                          : SingleChildScrollView(
+                              controller: _mainScrollCtrl,
+                              physics: const BouncingScrollPhysics(),
+                              padding:
+                                  const EdgeInsets.fromLTRB(14, 8, 14, 108),
+                              child: AnimatedSwitcher(
+                                duration: reduced
+                                    ? Duration.zero
+                                    : const Duration(milliseconds: 220),
+                                transitionBuilder: (child, anim) =>
+                                    FadeTransition(
+                                  opacity: anim,
+                                  child: child,
+                                ),
+                                child: c.navIndex == 0
+                                    ? _buildHomeTab(c)
+                                    : _AllToolsDeck(controller: c),
+                              ),
+                            ),
                 ),
               ],
             ),
@@ -348,12 +359,13 @@ class _SutradhaarShellViewState extends State<_SutradhaarShellView> {
                 ),
               ),
             ),
-            Positioned(
-              bottom: 0,
-              left: 0,
-              right: 0,
-              child: _BottomDock(controller: c),
-            ),
+            if (c.navIndex != 2 && c.navIndex != 3 && c.navIndex != 4)
+              Positioned(
+                bottom: 0,
+                left: 0,
+                right: 0,
+                child: _BottomDock(controller: c),
+              ),
           ],
         ),
       ),
@@ -737,157 +749,147 @@ class _AllToolsDeck extends StatelessWidget {
   }
 }
 
-class _ProTab extends StatelessWidget {
+class _ProTab extends StatefulWidget {
   final SutradhaarController controller;
   const _ProTab({required this.controller});
 
   @override
+  State<_ProTab> createState() => _ProTabState();
+}
+
+/// Real Sutradhaar Membership page (dummy removed). Fullscreen.
+class _ProTabState extends State<_ProTab> {
+  late final MembershipController _m;
+
+  @override
+  void initState() {
+    super.initState();
+    _m = MembershipController();
+    // ignore: discarded_futures
+    _m.loadFromStorage();
+  }
+
+  @override
+  void dispose() {
+    _m.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final t = controller.tokens;
-    return Column(
+    return SutradhaarMembershipPage(
       key: const ValueKey('tab-pro'),
-      children: [
-        BentoCard(
-          tokens: t,
-          padding: const EdgeInsets.all(20),
-          radius: 26,
-          customGradient: t.heroGradient,
-          customBorder: t.heroBorder,
-          child: Column(
-            children: [
-              SutradhaarGlyph(
-                lucideIcon: LucideIcons.crown,
-                fallbackIcon: Icons.workspace_premium_rounded,
-                size: 40,
-                color: t.accentAmber,
-              ),
-              const SizedBox(height: 10),
-              Text('Sutradhaar Pro', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: t.textPrimary)),
-              const SizedBox(height: 4),
-              Text(
-                'Architectural Bento Workspace • ${kAllSutradhaarTools.length} Connected Tools',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12, color: t.textSecondary),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        _ComingSoonBanner(
-          tokens: t,
-          title: 'Pro Membership',
-          subtitle: 'Cloud sync, unlimited history & exclusive themes are coming soon.',
-          icon: LucideIcons.sparkles,
-          fallbackIcon: Icons.auto_awesome_rounded,
-          accent: t.accentAmber,
-        ),
-      ],
+      controller: _m,
     );
   }
 }
-
-class _ProfileTab extends StatelessWidget {
+class _ProfileTab extends StatefulWidget {
   final SutradhaarController controller;
   const _ProfileTab({required this.controller});
 
   @override
-  Widget build(BuildContext context) {
-    final t = controller.tokens;
-    return Column(
-      key: const ValueKey('tab-profile'),
-      children: [
-        BentoCard(
-          tokens: t,
-          padding: const EdgeInsets.all(18),
-          radius: 26,
-          child: Row(
-            children: [
-              Container(
-                width: 54,
-                height: 54,
-                padding: const EdgeInsets.all(1.5),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
-                  gradient: const LinearGradient(colors: [Color(0xFFA3E635), Color(0xFF38BDF8)]),
-                ),
-                child: Container(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(14.5),
-                    color: t.isDark ? const Color(0xFF090B10) : Colors.white,
-                  ),
-                  alignment: Alignment.center,
-                  child: Text('AY', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: t.accentLime)),
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Aman Yadav', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: t.textPrimary)),
-                    const SizedBox(height: 4),
-                    Text('Built with ❤️ by Aman Yadav', style: TextStyle(fontSize: 12, color: t.textSecondary)),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        _ComingSoonBanner(
-          tokens: t,
-          title: 'Profile & Cloud Backup',
-          subtitle: 'Account sync, badges & personal stats are coming soon.',
-          icon: LucideIcons.userCheck,
-          fallbackIcon: Icons.person_outline_rounded,
-          accent: t.accentCyan,
-        ),
-      ],
-    );
-  }
+  State<_ProfileTab> createState() => _ProfileTabState();
 }
 
-class _SettingsTab extends StatelessWidget {
+/// Fullscreen Sutradhaar ID. Dummy profile removed. Back gesture -> back.
+class _ProfileTabState extends State<_ProfileTab> {
+  late SutradhaarIdController _idCtrl;
+  bool _checking = true;
+  bool _loggedIn = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _idCtrl = SutradhaarIdController(
+      initialDarkMode: widget.controller.tokens.isDark,
+    );
+    _resolve();
+  }
+
+  Future<void> _resolve() async {
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final String? raw = prefs.getString('sutradhaar_id_session_v1');
+      _loggedIn = raw != null && raw.isNotEmpty;
+    } catch (_) {
+      _loggedIn = false;
+    }
+    // Only render after session is known -> no 1-sec login flash.
+    if (mounted) setState(() => _checking = false);
+  }
+
+  @override
+  void dispose() {
+    _idCtrl.dispose();
+    super.dispose();
+  }
+
+  void _back() {
+    widget.controller.setNavIndex(0);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final SutradhaarTokens t = widget.controller.tokens;
+    final Widget shell = PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (bool didPop, Object? result) {
+        if (didPop) return;
+        _back();
+      },
+      child: SutradhaarIdScreen(
+        key: const ValueKey('tab-profile'),
+        controller: _idCtrl,
+        showBackButton: false,
+        onBack: _back,
+      ),
+    );
+
+    if (_checking) {
+      return Center(child: CircularProgressIndicator(color: t.accentLime));
+    }
+
+    if (!_loggedIn) {
+      // Not signed in -> show Sutradhaar ID login (no profile flash first).
+      return shell;
+    }
+
+    // Logged in -> Sutradhaar ID profile, fullscreen.
+    return shell;
+  }
+}
+class _SettingsTab extends StatefulWidget {
   final SutradhaarController controller;
   const _SettingsTab({required this.controller});
 
   @override
+  State<_SettingsTab> createState() => _SettingsTabState();
+}
+
+/// Fullscreen settings, shown directly. Ceramic Light / Phone Frame / Advanced removed.
+class _SettingsTabState extends State<_SettingsTab> {
+  late final SettingsController _sc;
+
+  @override
+  void initState() {
+    super.initState();
+    _sc = SettingsController();
+    // ignore: discarded_futures
+    _sc.loadFromStorage();
+  }
+
+  @override
+  void dispose() {
+    _sc.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final c = controller;
-    final t = c.tokens;
-    return Column(
+    return SutradhaarSettingsShell(
       key: const ValueKey('tab-settings'),
-      children: [
-        BentoCard(
-          tokens: t,
-          padding: const EdgeInsets.all(14),
-          radius: 24,
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  t.isDark ? 'Midnight Graphite & Lime' : 'Architectural Ceramic Light',
-                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: t.textPrimary),
-                ),
-              ),
-              Switch(
-                value: t.isDark,
-                activeThumbColor: const Color(0xFFA3E635),
-                onChanged: (_) => c.toggleTheme(),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        _ComingSoonBanner(
-          tokens: t,
-          title: 'Advanced Settings',
-          subtitle: 'Custom shortcuts, export preferences & notifications are coming soon.',
-          icon: LucideIcons.slidersHorizontal,
-          fallbackIcon: Icons.tune_rounded,
-          accent: t.accentLime,
-        ),
-      ],
+      controller: _sc,
+      onBack: () => widget.controller.setNavIndex(0),
     );
   }
 }

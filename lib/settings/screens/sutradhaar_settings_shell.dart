@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import '../../security/localization/app_strings.dart' as sec_l10n;
+import '../../security/models/security_models.dart' as sec_models;
+import '../../security/screens/security_dashboard_view.dart';
+import '../../security/state/security_controller.dart';
 import '../models/settings_models.dart';
 import '../services/feedback_service.dart';
 import '../state/settings_controller.dart';
@@ -10,11 +14,13 @@ import '../widgets/sutradhaar_logo.dart';
 
 class SutradhaarSettingsShell extends StatefulWidget {
   final SettingsController controller;
+  final SecurityController? securityController;
   final VoidCallback? onBack;
 
   const SutradhaarSettingsShell({
     super.key,
     required this.controller,
+    this.securityController,
     this.onBack,
   });
 
@@ -25,6 +31,17 @@ class SutradhaarSettingsShell extends StatefulWidget {
 class _SutradhaarSettingsShellState extends State<SutradhaarSettingsShell> {
   final GlobalKey<NavigatorState> _subNavKey = GlobalKey<NavigatorState>();
   SettingsCategoryId? _activeSubCategory;
+  late final SecurityController _fallbackSecCtrl = SecurityController()
+    ..initialize();
+
+  SecurityController get _effectiveSecCtrl =>
+      widget.securityController ?? _fallbackSecCtrl;
+
+  @override
+  void dispose() {
+    _fallbackSecCtrl.dispose();
+    super.dispose();
+  }
 
   void _openCategory(SettingsCategoryId id) {
     final bool reduceMotion = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
@@ -43,10 +60,21 @@ class _SutradhaarSettingsShellState extends State<SutradhaarSettingsShell> {
             reduceMotion ? Duration.zero : const Duration(milliseconds: 260),
         reverseTransitionDuration:
             reduceMotion ? Duration.zero : const Duration(milliseconds: 220),
-        pageBuilder: (_, __, ___) => _CategorySubScreenPage(
-          categoryId: id,
-          controller: widget.controller,
-        ),
+        pageBuilder: (_, __, ___) {
+          if (id == SettingsCategoryId.privacy) {
+            return ListenableBuilder(
+              listenable: _effectiveSecCtrl,
+              builder: (ctx, _) => SecurityDashboardView(
+                controller: _effectiveSecCtrl,
+                strings: const sec_l10n.AppStrings(sec_models.AppLanguage.en),
+              ),
+            );
+          }
+          return _CategorySubScreenPage(
+            categoryId: id,
+            controller: widget.controller,
+          );
+        },
         transitionsBuilder: (_, animation, secondaryAnimation, child) {
           if (reduceMotion) return child;
           final curved = CurvedAnimation(
@@ -91,6 +119,22 @@ class _SutradhaarSettingsShellState extends State<SutradhaarSettingsShell> {
     );
   }
 
+  void _handleBack(BuildContext context) {
+    // Back gesture / system back: pop sub-screen, else leave settings, else pop route.
+    if (_subNavKey.currentState?.canPop() ?? false) {
+      _backToMainSettings();
+      return;
+    }
+    if (widget.onBack != null) {
+      widget.onBack!();
+      return;
+    }
+    final NavigatorState nav = Navigator.of(context);
+    if (nav.canPop()) {
+      nav.pop();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -99,118 +143,25 @@ class _SutradhaarSettingsShellState extends State<SutradhaarSettingsShell> {
         final s = widget.controller.state;
         final t = widget.controller.tokens;
 
-        return LayoutBuilder(
-          builder: (context, constraints) {
-            final bool canShowFramed = constraints.maxWidth >= 480 && s.usePhoneFrame;
-            final bool showViewportToggle = constraints.maxWidth >= 480;
-
-            final Widget mobileBody = _buildMobileViewport(
+        return PopScope(
+          canPop: false,
+          onPopInvokedWithResult: (bool didPop, Object? result) {
+            if (didPop) return;
+            _handleBack(context);
+          },
+          child: Scaffold(
+            backgroundColor: t.canvasBackground,
+            body: _buildMobileViewport(
               context: context,
               state: s,
               tokens: t,
-              isFramed: canShowFramed,
-            );
-
-            return Scaffold(
-              backgroundColor: canShowFramed ? t.outerBackdrop : t.canvasBackground,
-              body: Stack(
-                children: [
-                  if (canShowFramed)
-                    Center(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 18),
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(
-                            maxWidth: 402,
-                            maxHeight: 844,
-                          ),
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: t.canvasBackground,
-                              borderRadius: BorderRadius.circular(38),
-                              border: Border.all(
-                                color: t.isDark
-                                    ? const Color(0xFF28344D)
-                                    : const Color(0xFFD5DCE4),
-                                width: 2,
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withValues(
-                                    alpha: t.isDark ? 0.55 : 0.12,
-                                  ),
-                                  blurRadius: 36,
-                                  offset: const Offset(0, 16),
-                                ),
-                              ],
-                            ),
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(36),
-                              child: mobileBody,
-                            ),
-                          ),
-                        ),
-                      ),
-                    )
-                  else
-                    mobileBody,
-
-                  if (showViewportToggle)
-                    Positioned(
-                      top: 16,
-                      right: 16,
-                      child: GestureDetector(
-                        onTap: widget.controller.togglePhoneFrame,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 11,
-                            vertical: 7,
-                          ),
-                          decoration: BoxDecoration(
-                            color: t.cardBackground,
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(color: t.borderSubtle),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.08),
-                                blurRadius: 8,
-                                offset: const Offset(0, 2),
-                              ),
-                            ],
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              AppIcon(
-                                s.usePhoneFrame
-                                    ? AppGlyph.maximize
-                                    : AppGlyph.smartphone,
-                                size: 14,
-                                color: t.accent,
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                s.usePhoneFrame ? 'Full Mobile' : 'Phone Frame',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: t.textPrimary,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            );
-          },
+              isFramed: false,
+            ),
+          ),
         );
       },
     );
   }
-
   Widget _buildMobileViewport({
     required BuildContext context,
     required SutradhaarSettingsState state,
@@ -243,13 +194,10 @@ class _SutradhaarSettingsShellState extends State<SutradhaarSettingsShell> {
               ),
               child: Row(
                 children: [
-                  GestureDetector(
-                    onTap: isSubScreen
-                        ? _backToMainSettings
-                        : () => widget.controller.showToast(
-                              'Returning to Sutradhaar ${state.startupScreen}',
-                            ),
-                    child: Container(
+                  if (isSubScreen)
+                    GestureDetector(
+                      onTap: _backToMainSettings,
+                      child: Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 11,
                         vertical: 7,

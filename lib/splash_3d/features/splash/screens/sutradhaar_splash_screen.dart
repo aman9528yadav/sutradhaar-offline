@@ -43,10 +43,28 @@ class _SutradhaarSplashScreenState extends State<SutradhaarSplashScreen>
   Offset _targetTilt = Offset.zero;
   Offset _currentTilt = Offset.zero;
 
+  bool _navigated = false;
+
+  void _navigateToNext() {
+    if (_navigated || !mounted || widget.nextBuilder == null) return;
+    _navigated = true;
+    Navigator.of(context).pushReplacement(
+      PageRouteBuilder<void>(
+        pageBuilder: (ctx, _, __) => widget.nextBuilder!(ctx),
+        transitionsBuilder: (_, anim, __, child) =>
+            FadeTransition(opacity: anim, child: child),
+        transitionDuration: const Duration(milliseconds: 350),
+      ),
+    );
+  }
+
   @override
   void initState() {
     super.initState();
     FlutterNativeSplash.remove();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      FlutterNativeSplash.remove();
+    });
     _particleData = NebulaParticleData();
 
     _pulseController = AnimationController(
@@ -55,6 +73,7 @@ class _SutradhaarSplashScreenState extends State<SutradhaarSplashScreen>
     )..repeat(reverse: true);
 
     _simulationTicker = createTicker(_onTick)..start();
+    Future.delayed(_totalDuration + const Duration(milliseconds: 600), _navigateToNext);
   }
 
   void _onTick(Duration elapsed) {
@@ -80,17 +99,7 @@ class _SutradhaarSplashScreenState extends State<SutradhaarSplashScreen>
     if (nextComplete && !_isComplete) {
       FeedbackHelper.selectionClick();
       if (widget.nextBuilder != null && mounted) {
-        Future.delayed(const Duration(milliseconds: 350), () {
-          if (!mounted) return;
-          Navigator.of(context).pushReplacement(
-            PageRouteBuilder<void>(
-              pageBuilder: (ctx, _, __) => widget.nextBuilder!(ctx),
-              transitionsBuilder: (_, anim, __, child) =>
-                  FadeTransition(opacity: anim, child: child),
-              transitionDuration: const Duration(milliseconds: 350),
-            ),
-          );
-        });
+        Future.delayed(const Duration(milliseconds: 350), _navigateToNext);
       }
     }
 

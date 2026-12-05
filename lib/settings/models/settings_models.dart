@@ -128,10 +128,10 @@ class SutradhaarSettingsState {
     this.accentPreset = AccentPreset.indigo,
     this.textScale = TextScalePreset.standard,
     this.compactSpacing = false,
-    this.fullName = 'Aarav Sharma',
-    this.email = 'aarav.sharma@sutradhaar.in',
-    this.role = 'Lead Product Architect',
-    this.workspace = 'Sutradhaar Core',
+    this.fullName = '',
+    this.email = '',
+    this.role = '',
+    this.workspace = '',
     this.pushNotifications = true,
     this.emailDigest = true,
     this.mentionsReplies = true,
@@ -207,7 +207,7 @@ class SutradhaarSettingsState {
 
   String get initials {
     final parts = fullName.trim().split(RegExp(r'\s+'));
-    if (parts.isEmpty || parts.first.isEmpty) return 'AS';
+    if (parts.isEmpty || parts.first.isEmpty) return '';
     if (parts.length == 1) return parts.first[0].toUpperCase();
     return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
   }
@@ -380,10 +380,10 @@ class SutradhaarSettingsState {
         orElse: () => TextScalePreset.standard,
       ),
       compactSpacing: json['compactSpacing'] as bool? ?? false,
-      fullName: json['fullName'] as String? ?? 'Aarav Sharma',
-      email: json['email'] as String? ?? 'aarav.sharma@sutradhaar.in',
-      role: json['role'] as String? ?? 'Lead Product Architect',
-      workspace: json['workspace'] as String? ?? 'Sutradhaar Core',
+      fullName: json['fullName'] as String? ?? '',
+      email: json['email'] as String? ?? '',
+      role: json['role'] as String? ?? '',
+      workspace: json['workspace'] as String? ?? '',
       pushNotifications: json['pushNotifications'] as bool? ?? true,
       emailDigest: json['emailDigest'] as bool? ?? true,
       mentionsReplies: json['mentionsReplies'] as bool? ?? true,

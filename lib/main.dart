@@ -6,6 +6,11 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'calendar_core.dart';
 import 'dashboard_screen.dart';
 import 'notifications/app_notification_hub.dart';
+import 'security/localization/app_strings.dart' as sec_l10n;
+import 'security/models/security_models.dart' as sec_models;
+import 'security/screens/lock_screen_view.dart' as new_lock;
+import 'security/state/security_controller.dart' as new_sec;
+import 'security/security_controller.dart';
 import 'splash_3d/features/splash/screens/sutradhaar_splash_screen.dart';
 
 void main() {
@@ -23,11 +28,15 @@ class MobileCalendarApp extends StatefulWidget {
 
 class _MobileCalendarAppState extends State<MobileCalendarApp> {
   late final CalendarController _controller;
+  late final SecurityController _sec;
 
   @override
   void initState() {
     super.initState();
     _controller = CalendarController();
+    _sec = SecurityController.instance;
+    // ignore: discarded_futures
+    _sec.loadFromStorage();
     AppNotificationHub.instance.requestStartupPermissionsIfNeeded();
   }
 
@@ -53,11 +62,14 @@ class _MobileCalendarAppState extends State<MobileCalendarApp> {
                 dark ? theme.shellDarkBg : theme.shellLightBg,
             useMaterial3: false,
           ),
-          home: SutradhaarSplashScreen(
-            isDark: dark,
-            nextBuilder: (_) => DashboardScreen(
-              controller: _controller,
-              calendarBuilder: (c) => CalendarScreen(controller: c),
+          home: _AppLockRoot(
+            sec: _sec,
+            child: SutradhaarSplashScreen(
+              isDark: dark,
+              nextBuilder: (_) => DashboardScreen(
+                controller: _controller,
+                calendarBuilder: (c) => CalendarScreen(controller: c),
+              ),
             ),
           ),
         );
@@ -4939,6 +4951,56 @@ class _EventEditorSheetState extends State<EventEditorSheet> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _AppLockRoot extends StatefulWidget {
+  final SecurityController sec;
+  final Widget child;
+  const _AppLockRoot({required this.sec, required this.child});
+
+  @override
+  State<_AppLockRoot> createState() => _AppLockRootState();
+}
+
+class _AppLockRootState extends State<_AppLockRoot> {
+  late final new_sec.SecurityController _uiCtrl = new_sec.SecurityController()
+    ..initialize()
+    ..addListener(_onUiCtrlChanged);
+
+  void _onUiCtrlChanged() {
+    if (!_uiCtrl.isLocked && widget.sec.isLocked) {
+      widget.sec.unlock();
+    }
+  }
+
+  @override
+  void dispose() {
+    _uiCtrl.removeListener(_onUiCtrlChanged);
+    _uiCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: widget.sec,
+      builder: (context, _) {
+        if (widget.sec.isLocked) {
+          return Scaffold(
+            backgroundColor: const Color(0xFF0A0D14),
+            body: ListenableBuilder(
+              listenable: _uiCtrl,
+              builder: (ctx, _) => new_lock.LockScreenView(
+                controller: _uiCtrl,
+                strings: const sec_l10n.AppStrings(sec_models.AppLanguage.en),
+              ),
+            ),
+          );
+        }
+        return widget.child;
+      },
     );
   }
 }
