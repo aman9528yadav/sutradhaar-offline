@@ -1,98 +1,62 @@
 import 'package:flutter/material.dart';
 import '../localization/app_strings.dart';
 import '../models/security_models.dart';
-import '../../dashboard/sutradhaar_part1.dart' show SutradhaarGlyph, kAllSutradhaarTools;
 import '../state/security_controller.dart';
 import '../theme/sutradhaar_theme.dart';
 import '../widgets/safe_lucide_icon.dart';
 import '../widgets/security_sheets.dart';
-import '../widgets/sutradhaar_emblem.dart';
 
 class SecurityDashboardView extends StatelessWidget {
   final SecurityController controller;
   final AppStrings strings;
+  final VoidCallback? onBack;
 
   const SecurityDashboardView({
     super.key,
     required this.controller,
     required this.strings,
+    this.onBack,
   });
 
   @override
   Widget build(BuildContext context) {
-    final tokens = SutradhaarTheme.of(context);
     final s = controller.settings;
     final str = strings;
     final isShieldActive = s.appLockEnabled;
 
-    return Scaffold(
-      backgroundColor: tokens.bgPrimary,
-      appBar: AppBar(
-        backgroundColor: tokens.bgPrimary,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        titleSpacing: 16,
-        title: Row(
-          children: [
-            const SutradhaarMandalaEmblem(size: 34),
-            const SizedBox(width: 10),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    return Theme(
+      data: SutradhaarTheme.build(),
+      child: Builder(
+        builder: (context) {
+          final tokens = SutradhaarTheme.of(context);
+          return Scaffold(
+            backgroundColor: tokens.bgPrimary,
+            appBar: onBack == null
+                ? null
+                : AppBar(
+                    backgroundColor: tokens.bgPrimary,
+                    elevation: 0,
+                    scrolledUnderElevation: 0,
+                    leading: IconButton(
+                      onPressed: onBack,
+                      icon: Icon(
+                        Icons.arrow_back_rounded,
+                        color: tokens.textPrimary,
+                      ),
+                    ),
+                    title: Text(
+                      'Security & Privacy',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: tokens.textPrimary,
+                      ),
+                    ),
+                  ),
+            body: ListView(
+              physics: const BouncingScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
               children: [
-                Text(
-                  str.brandName,
-                  style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                    color: tokens.textPrimary,
-                  ),
-                ),
-                Text(
-                  str.brandTagline,
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: tokens.textMuted,
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-        actions: [
-          IconButton(
-            tooltip: str.lockNow,
-            onPressed: () => controller.lockAppNow(),
-            icon: AppIcons.lock(tokens.accentGold, size: 20),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: GestureDetector(
-              onTap: controller.toggleLanguage,
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                decoration: BoxDecoration(
-                  color: tokens.surfaceElevated,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: tokens.borderSubtle),
-                ),
-                child: Text(
-                  s.language == AppLanguage.hi ? 'EN' : 'हिन्दी',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: tokens.accentGold,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-      body: ListView(
-        physics: const BouncingScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 6, 16, 32),
-        children: [
           if (controller.intruderAlertCaptured) ...[
             _IntruderAlertBanner(
               strings: str,
@@ -160,7 +124,20 @@ class SecurityDashboardView extends StatelessWidget {
                         runSpacing: 6,
                         children: [
                           OutlinedButton.icon(
-                            onPressed: () => controller.lockAppNow(),
+                            onPressed: () {
+                              if (!controller.hasAuthMethod) {
+                                showCreatePinSheet(
+                                  context: context,
+                                  strings: str,
+                                  onPinCreated: (newPin) {
+                                    controller.updatePinCode(newPin);
+                                    controller.lockAppNow();
+                                  },
+                                );
+                              } else {
+                                controller.lockAppNow();
+                              }
+                            },
                             icon: AppIcons.lock(tokens.accentGold, size: 14),
                             label: Text(
                               str.lockNow,
@@ -181,8 +158,22 @@ class SecurityDashboardView extends StatelessWidget {
                             ),
                           ),
                           OutlinedButton.icon(
-                            onPressed: () =>
-                                controller.lockAppNow(simulatedTimeout: true),
+                            onPressed: () {
+                              if (!controller.hasAuthMethod) {
+                                showCreatePinSheet(
+                                  context: context,
+                                  strings: str,
+                                  onPinCreated: (newPin) {
+                                    controller.updatePinCode(newPin);
+                                    controller.lockAppNow(
+                                      simulatedTimeout: true,
+                                    );
+                                  },
+                                );
+                              } else {
+                                controller.lockAppNow(simulatedTimeout: true);
+                              }
+                            },
                             icon: AppIcons.timer(tokens.textSecondary, size: 14),
                             label: Text(
                               str.testTimeout,
@@ -219,19 +210,48 @@ class SecurityDashboardView extends StatelessWidget {
             title: str.masterLockTitle,
             subtitle: str.masterLockSub,
             value: s.appLockEnabled,
-            onChanged: controller.setMasterLock,
+            onChanged: (enabled) {
+              if (enabled) {
+                if (!s.pinIsSet) {
+                  showCreatePinSheet(
+                    context: context,
+                    strings: str,
+                    onPinCreated: (newPin) {
+                      controller.updatePinCode(newPin);
+                      controller.setMasterLock(true);
+                    },
+                  );
+                } else {
+                  controller.setMasterLock(true);
+                }
+              } else {
+                if (s.pinIsSet) {
+                  showVerifyPinSheet(
+                    context: context,
+                    strings: str,
+                    currentSavedPin: s.pinCode,
+                    onVerified: () {
+                      controller.setMasterLock(false);
+                    },
+                  );
+                } else {
+                  controller.setMasterLock(false);
+                }
+              }
+            },
           ),
 
           const SizedBox(height: 18),
           _SectionHeader(title: str.authMethodsHeader, tokens: tokens),
           const SizedBox(height: 8),
 
-          Container(
-            decoration: BoxDecoration(
-              color: tokens.surfaceCard,
+          Material(
+            color: tokens.surfaceCard,
+            shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: tokens.borderSubtle),
+              side: BorderSide(color: tokens.borderSubtle),
             ),
+            clipBehavior: Clip.antiAlias,
             child: Column(
               children: [
                 _SwitchTileRow(
@@ -279,7 +299,7 @@ class SecurityDashboardView extends StatelessWidget {
                 ListTile(
                   leading: AppIcons.keyRound(tokens.accentGold, size: 18),
                   title: Text(
-                    str.changePinButton,
+                    s.pinIsSet ? str.changePinButton : 'Set 4-Digit PIN',
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
@@ -287,20 +307,38 @@ class SecurityDashboardView extends StatelessWidget {
                     ),
                   ),
                   trailing: AppIcons.chevronRight(tokens.textMuted, size: 18),
-                  onTap: () => showChangePinSheet(
-                    context: context,
-                    strings: str,
-                    currentSavedPin: s.pinCode,
-                    onPinChanged: (newPin) {
-                      controller.updatePinCode(newPin);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(str.changePinButton),
-                          behavior: SnackBarBehavior.floating,
-                        ),
+                  onTap: () {
+                    if (!s.pinIsSet) {
+                      showCreatePinSheet(
+                        context: context,
+                        strings: str,
+                        onPinCreated: (newPin) {
+                          controller.updatePinCode(newPin);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('4-Digit Security PIN saved'),
+                              behavior: SnackBarBehavior.floating,
+                            ),
+                          );
+                        },
                       );
-                    },
-                  ),
+                    } else {
+                      showChangePinSheet(
+                        context: context,
+                        strings: str,
+                        currentSavedPin: s.pinCode,
+                        onPinChanged: (newPin) {
+                          controller.updatePinCode(newPin);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(str.changePinButton),
+                              behavior: SnackBarBehavior.floating,
+                            ),
+                          );
+                        },
+                      );
+                    }
+                  },
                 ),
               ],
             ),
@@ -376,12 +414,13 @@ class SecurityDashboardView extends StatelessWidget {
           ),
           const SizedBox(height: 8),
 
-          Container(
-            decoration: BoxDecoration(
-              color: tokens.surfaceCard,
+          Material(
+            color: tokens.surfaceCard,
+            shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: tokens.borderSubtle),
+              side: BorderSide(color: tokens.borderSubtle),
             ),
+            clipBehavior: Clip.antiAlias,
             child: Column(
               children: List.generate(GuardedSectionInfo.all.length, (idx) {
                 final info = GuardedSectionInfo.all[idx];
@@ -405,7 +444,9 @@ class SecurityDashboardView extends StatelessWidget {
                   children: [
                     if (idx > 0) Divider(height: 1, color: tokens.borderSubtle),
                     ListTile(
-                      onTap: () => controller.startSectionChallenge(info.id),
+                      onTap: guarded
+                          ? () => controller.startSectionChallenge(info.id)
+                          : null,
                       leading: AppIcons.sectionIcon(
                         iconFallbackType,
                         guarded ? tokens.accentGold : tokens.textMuted,
@@ -461,8 +502,36 @@ class SecurityDashboardView extends StatelessWidget {
                       trailing: Switch(
                         value: guarded,
                         activeTrackColor: tokens.accentSaffron,
-                        onChanged: (v) =>
-                            controller.toggleSectionGuard(info.id, v),
+                        onChanged: (v) {
+                          if (v) {
+                            if (!s.pinIsSet) {
+                              showCreatePinSheet(
+                                context: context,
+                                strings: str,
+                                onPinCreated: (newPin) {
+                                  controller.updatePinCode(newPin);
+                                  controller.toggleSectionGuard(info.id, true);
+                                },
+                              );
+                            } else {
+                              controller.toggleSectionGuard(info.id, true);
+                            }
+                          } else {
+                            if (s.pinIsSet) {
+                              showVerifyPinSheet(
+                                context: context,
+                                strings: str,
+                                currentSavedPin: s.pinCode,
+                                title: 'Enter PIN to Unlock Tool',
+                                onVerified: () {
+                                  controller.toggleSectionGuard(info.id, false);
+                                },
+                              );
+                            } else {
+                              controller.toggleSectionGuard(info.id, false);
+                            }
+                          }
+                        },
                       ),
                     ),
                   ],
@@ -470,7 +539,10 @@ class SecurityDashboardView extends StatelessWidget {
               }),
             ),
           ),
-        ],
+              ],
+            ),
+          );
+        },
       ),
     );
   }
@@ -538,12 +610,13 @@ class _SwitchCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: tokens.surfaceCard,
+    return Material(
+      color: tokens.surfaceCard,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: tokens.borderSubtle),
+        side: BorderSide(color: tokens.borderSubtle),
       ),
+      clipBehavior: Clip.antiAlias,
       child: _SwitchTileRow(
         tokens: tokens,
         leading: leading,

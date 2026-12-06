@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import '../../security/localization/app_strings.dart' as sec_l10n;
-import '../../security/models/security_models.dart' as sec_models;
+import '../../security/screens/lock_screen_view.dart';
 import '../../security/screens/security_dashboard_view.dart';
 import '../../security/state/security_controller.dart';
+import '../../security/theme/sutradhaar_theme.dart' as sec_theme;
 import '../models/settings_models.dart';
 import '../services/feedback_service.dart';
 import '../state/settings_controller.dart';
@@ -31,15 +32,13 @@ class SutradhaarSettingsShell extends StatefulWidget {
 class _SutradhaarSettingsShellState extends State<SutradhaarSettingsShell> {
   final GlobalKey<NavigatorState> _subNavKey = GlobalKey<NavigatorState>();
   SettingsCategoryId? _activeSubCategory;
-  late final SecurityController _fallbackSecCtrl = SecurityController()
-    ..initialize();
 
   SecurityController get _effectiveSecCtrl =>
-      widget.securityController ?? _fallbackSecCtrl;
+      widget.securityController ?? SecurityController.instance;
 
   @override
   void dispose() {
-    _fallbackSecCtrl.dispose();
+    _effectiveSecCtrl.clearSectionChallengeSilently();
     super.dispose();
   }
 
@@ -64,10 +63,31 @@ class _SutradhaarSettingsShellState extends State<SutradhaarSettingsShell> {
           if (id == SettingsCategoryId.privacy) {
             return ListenableBuilder(
               listenable: _effectiveSecCtrl,
-              builder: (ctx, _) => SecurityDashboardView(
-                controller: _effectiveSecCtrl,
-                strings: const sec_l10n.AppStrings(sec_models.AppLanguage.en),
-              ),
+              builder: (ctx, _) {
+                final secStrings = sec_l10n.AppStrings(
+                  _effectiveSecCtrl.settings.language,
+                );
+                if (_effectiveSecCtrl.sectionChallenge != null) {
+                  return Theme(
+                    data: sec_theme.SutradhaarTheme.build(),
+                    child: Scaffold(
+                      backgroundColor:
+                          sec_theme.SutradhaarTokens.obsidianGold.bgPrimary,
+                      body: LockScreenView(
+                        controller: _effectiveSecCtrl,
+                        strings: secStrings,
+                        onCancelSectionChallenge:
+                            _effectiveSecCtrl.cancelSectionChallenge,
+                      ),
+                    ),
+                  );
+                }
+                return SecurityDashboardView(
+                  controller: _effectiveSecCtrl,
+                  strings: secStrings,
+                  onBack: _backToMainSettings,
+                );
+              },
             );
           }
           return _CategorySubScreenPage(
@@ -108,6 +128,9 @@ class _SutradhaarSettingsShellState extends State<SutradhaarSettingsShell> {
   }
 
   void _backToMainSettings() {
+    if (_effectiveSecCtrl.sectionChallenge != null) {
+      _effectiveSecCtrl.cancelSectionChallenge();
+    }
     if (_subNavKey.currentState?.canPop() ?? false) {
       _subNavKey.currentState?.pop();
     }

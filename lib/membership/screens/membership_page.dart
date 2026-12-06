@@ -115,13 +115,10 @@ class _SutradhaarMembershipPageState extends State<SutradhaarMembershipPage> {
                 _dragStartDx = details.localPosition.dx;
               },
               onHorizontalDragEnd: (details) {
-                final canPop = Navigator.of(context).canPop();
-                if (!canPop) return;
-                final startedFromLeft = (_dragStartDx ?? 0) < 44;
-                final swipedRight = details.velocity.pixelsPerSecond.dx > 400;
-                if (startedFromLeft && swipedRight) {
+                final swipedRight = details.velocity.pixelsPerSecond.dx > 300;
+                if (swipedRight) {
                   FeedbackService.selection();
-                  Navigator.of(context).pop();
+                  Navigator.of(context).maybePop();
                 }
                 _dragStartDx = null;
               },
@@ -169,34 +166,8 @@ class _SutradhaarMembershipPageState extends State<SutradhaarMembershipPage> {
 
   Widget _buildTopHeader(SutradhaarTokens t, MembershipController c) {
     final s = c.strings;
-    final canPop = Navigator.of(context).canPop();
     return Row(
       children: [
-        if (canPop) ...[
-          InkWell(
-            borderRadius: BorderRadius.circular(12),
-            onTap: () {
-              FeedbackService.selection();
-              Navigator.of(context).pop();
-            },
-            child: Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: t.surfaceCard,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: t.borderSubtle),
-              ),
-              alignment: Alignment.center,
-              child: SutradhaarIcon(
-                SutradhaarGlyph.close,
-                size: 16,
-                color: t.textPrimary,
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-        ],
         Container(
           width: 42,
           height: 42,
@@ -756,21 +727,30 @@ class _SutradhaarMembershipPageState extends State<SutradhaarMembershipPage> {
           children: [
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '${plan.englishName} • ${plan.hindiName}',
-                      style: TextStyle(color: t.textPrimary, fontSize: 17, fontWeight: FontWeight.w800),
-                    ),
-                    Text(
-                      s.isHi ? plan.taglineHi : plan.taglineEn,
-                      style: TextStyle(color: t.textMuted, fontSize: 12),
-                    ),
-                  ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${plan.englishName} • ${plan.hindiName}',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: t.textPrimary, fontSize: 17, fontWeight: FontWeight.w800),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        s.isHi ? plan.taglineHi : plan.taglineEn,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: t.textMuted, fontSize: 12),
+                      ),
+                    ],
+                  ),
                 ),
-                if (plan.isPopular)
+                if (plan.isPopular) ...[
+                  const SizedBox(width: 8),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                     decoration: BoxDecoration(
@@ -782,6 +762,7 @@ class _SutradhaarMembershipPageState extends State<SutradhaarMembershipPage> {
                       style: TextStyle(color: t.onAccent, fontSize: 10.5, fontWeight: FontWeight.w800),
                     ),
                   ),
+                ],
               ],
             ),
             const SizedBox(height: 12),

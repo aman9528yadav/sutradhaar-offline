@@ -548,7 +548,10 @@ class SutradhaarFeedback {
 }
 
 class SutradhaarTimelineBuilder {
-  static const String todayIso = '2026-12-04';
+  static String get todayIso {
+    final now = DateTime.now();
+    return '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+  }
 
   static List<TimelineDayItem> buildTimeline() {
     const dayNames = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
@@ -780,8 +783,9 @@ class SutradhaarTimelineBuilder {
       ],
     };
 
-    final start = DateTime(2026, 11, 20);
-    final end = DateTime(2027, 1, 15);
+    final now = DateTime.now();
+    final start = DateTime(now.year, now.month, now.day - 14);
+    final end = DateTime(now.year, now.month, now.day + 30);
     final List<TimelineDayItem> days = [];
     int idx = 0;
 
@@ -848,10 +852,31 @@ class SutradhaarController extends ChangeNotifier {
   final void Function(String dateIso, String title, String time, String category)? onAddCalendarEvent;
 
   SutradhaarController({this.onLaunchTool, this.onAddCalendarEvent}) {
-    _clockTimer = Timer.periodic(const Duration(seconds: 15), (_) {
-      _nowTime = DateTime.now();
-      notifyListeners();
+    _clockTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      refreshClock();
     });
+  }
+
+  void refreshClock() {
+    final now = DateTime.now();
+    final prevDay =
+        '${_nowTime.year}-${_nowTime.month.toString().padLeft(2, '0')}-${_nowTime.day.toString().padLeft(2, '0')}';
+    final nextDay =
+        '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    final minuteChanged =
+        _nowTime.minute != now.minute || _nowTime.hour != now.hour || prevDay != nextDay;
+    _nowTime = now;
+    if (prevDay != nextDay) {
+      if (_lastSyncedCalendar != null) {
+        syncFromCalendar(_lastSyncedCalendar!);
+      } else {
+        timelineDays = SutradhaarTimelineBuilder.buildTimeline();
+        _selectedDateIso = nextDay;
+      }
+    }
+    if (minuteChanged) {
+      notifyListeners();
+    }
   }
 
   Timer? _clockTimer;
@@ -1331,8 +1356,12 @@ class SutradhaarController extends ChangeNotifier {
   List<TimelineDayItem> timelineDays =
       SutradhaarTimelineBuilder.buildTimeline();
 
+  core.CalendarController? _lastSyncedCalendar;
+
   void syncFromCalendar(core.CalendarController cal) {
-    final now = DateTime.now();
+    _lastSyncedCalendar = cal;
+    _nowTime = DateTime.now();
+    final now = _nowTime;
     final todayIso =
         '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
     const dayNames = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
@@ -1435,6 +1464,32 @@ class SutradhaarController extends ChangeNotifier {
     final period = hour24 >= 12 ? 'PM' : 'AM';
     final hour12 = hour24 % 12 == 0 ? 12 : hour24 % 12;
     return '$hour12:$minute $period';
+  }
+
+  String get liveFormattedDate {
+    const fullDayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const monthShort = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+    ];
+    final dow = _nowTime.weekday % 7;
+    return '${fullDayNames[dow]}, ${_nowTime.day} ${monthShort[_nowTime.month - 1]} ${_nowTime.year}';
+  }
+
+  String get heroFormattedDate {
+    const monthUpper = [
+      'JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN',
+      'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'
+    ];
+    return 'GOOD DAY • ${_nowTime.day} ${monthUpper[_nowTime.month - 1]} ${_nowTime.year}';
+  }
+
+  String get todayShortDate {
+    const monthShort = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+    ];
+    return '${_nowTime.day} ${monthShort[_nowTime.month - 1]}';
   }
 
   String get dynamicGreeting {
@@ -1603,8 +1658,8 @@ class SutradhaarController extends ChangeNotifier {
       }
       _pinnedIds = _pinnedIds.where((item) => item != id).toList();
     } else {
-      if (_pinnedIds.length >= 8) {
-        triggerToast('Max 8 Quick Apps allowed — unpin one first', '⚠️');
+      if (_pinnedIds.length >= 12) {
+        triggerToast('Max 12 Quick Apps allowed — unpin one first', '⚠️');
         return;
       }
       _pinnedIds = [..._pinnedIds, id];
@@ -1636,7 +1691,7 @@ class SutradhaarController extends ChangeNotifier {
   void resetPinnedTools() {
     SutradhaarFeedback.medium();
     _pinnedIds = List<String>.from(kDefaultPinnedToolIds);
-    triggerToast('Reset to default 8 Quick Apps', '🔄');
+    triggerToast('Reset to default Quick Apps', '🔄');
     notifyListeners();
     _savePinnedIds();
   }

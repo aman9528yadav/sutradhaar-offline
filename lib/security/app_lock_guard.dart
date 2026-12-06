@@ -1,14 +1,13 @@
 import 'package:flutter/material.dart';
 
 import 'localization/app_strings.dart' as sec_l10n;
-import 'models/security_models.dart' as sec_models;
-import 'screens/lock_screen_view.dart' as new_lock;
-import 'security_controller.dart';
-import 'security_models.dart';
-import 'state/security_controller.dart' as new_sec;
+import 'models/security_models.dart';
+import 'screens/lock_screen_view.dart';
+import 'state/security_controller.dart';
+import 'theme/sutradhaar_theme.dart';
 
-/// Wraps a tool. If app lock is on AND this tool is individually guarded,
-/// shows [LockScreenView] until a correct PIN unlocks this session.
+/// Wraps a tool. If this tool is individually guarded in settings,
+/// shows [LockScreenView] until verified in the current session.
 class AppLockGuard extends StatefulWidget {
   final SecurityController controller;
   final GuardedSectionId section;
@@ -28,22 +27,34 @@ class AppLockGuard extends StatefulWidget {
 }
 
 class _AppLockGuardState extends State<AppLockGuard> {
-  bool _unlocked = false;
-  late final new_sec.SecurityController _uiCtrl = new_sec.SecurityController()
-    ..initialize()
-    ..addListener(_onUiCtrlChanged);
+  @override
+  void initState() {
+    super.initState();
+    _prepareChallengeIfLocked();
+  }
 
-  void _onUiCtrlChanged() {
-    if (!_uiCtrl.isLocked && !_unlocked && mounted) {
-      setState(() => _unlocked = true);
+  @override
+  void didUpdateWidget(covariant AppLockGuard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.section != widget.section) {
+      oldWidget.controller.clearSectionChallengeIfMatch(oldWidget.section);
+      _prepareChallengeIfLocked();
     }
   }
 
   @override
   void dispose() {
-    _uiCtrl.removeListener(_onUiCtrlChanged);
-    _uiCtrl.dispose();
+    widget.controller.relockSectionOnExit(widget.section);
     super.dispose();
+  }
+
+  void _prepareChallengeIfLocked() {
+    final bool guarded = widget.controller.isSectionLocked(widget.section);
+    final bool unlockedInSession =
+        widget.controller.sessionUnlockedSections.contains(widget.section);
+    if (guarded && !unlockedInSession) {
+      widget.controller.prepareSectionChallenge(widget.section);
+    }
   }
 
   @override
@@ -51,19 +62,32 @@ class _AppLockGuardState extends State<AppLockGuard> {
     return ListenableBuilder(
       listenable: widget.controller,
       builder: (context, _) {
-        final bool guarded = widget.controller.isGuarded(widget.section);
-        if (!guarded) {
-          _unlocked = false; // reset when lock turned off
+        final bool guarded = widget.controller.isSectionLocked(widget.section);
+        final bool unlockedInSession =
+            widget.controller.sessionUnlockedSections.contains(widget.section);
+
+        if (!guarded || unlockedInSession) {
           return widget.child;
         }
-        if (_unlocked) return widget.child;
-        return Scaffold(
-          backgroundColor: const Color(0xFF0A0D14),
-          body: ListenableBuilder(
-            listenable: _uiCtrl,
-            builder: (ctx, _) => new_lock.LockScreenView(
-              controller: _uiCtrl,
-              strings: const sec_l10n.AppStrings(sec_models.AppLanguage.en),
+
+        // Ensure section challenge stays aligned if another challenge cleared it
+        // (e.g., while user stayed on this route).
+        if (widget.controller.sectionChallenge != widget.section) {
+          widget.controller.prepareSectionChallenge(widget.section);
+        }
+
+        return Theme(
+          data: SutradhaarTheme.build(),
+          child: Scaffold(
+            backgroundColor: SutradhaarTokens.obsidianGold.bgPrimary,
+            body: LockScreenView(
+              controller: widget.controller,
+              strings: sec_l10n.AppStrings(widget.controller.settings.language),
+              onCancelSectionChallenge: () {
+                if (mounted) {
+                  Navigator.of(context).maybePop();
+                }
+              },
             ),
           ),
         );

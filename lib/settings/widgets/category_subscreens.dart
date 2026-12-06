@@ -7,7 +7,9 @@ import '../../auth/sutradhaar_id_screen.dart'
     show SutradhaarIdController, SutradhaarIdScreen;
 import '../models/settings_models.dart';
 import '../../security/security_controller.dart';
-import '../../security/security_dashboard_view.dart';
+import '../../security/screens/security_dashboard_view.dart';
+import '../../security/localization/app_strings.dart' as sec_l10n;
+import '../../security/models/security_models.dart' as sec_models;
 import '../services/feedback_service.dart';
 import '../state/settings_controller.dart';
 import '../theme/sutradhaar_theme.dart';
@@ -1341,13 +1343,6 @@ class _PrivacySectionState extends State<_PrivacySection> {
   final SecurityController _sec = SecurityController.instance;
 
   @override
-  void initState() {
-    super.initState();
-    // ignore: discarded_futures
-    _sec.loadFromStorage();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final SutradhaarThemeTokens t = widget.controller.tokens;
 
@@ -1369,13 +1364,8 @@ class _PrivacySectionState extends State<_PrivacySection> {
                         s.pinIsSet ? '4-digit PIN saved locally' : 'Set a 4-digit PIN to enable',
                       ),
                       value: s.appLockEnabled,
-                      onChanged: (v) async {
-                        final ok = await _sec.setMasterLock(v);
-                        if (!ok && mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Set a 4-digit PIN first')),
-                          );
-                        }
+                      onChanged: (v) {
+                        _sec.setMasterLock(v);
                       },
                     ),
                     ListTile(
@@ -1384,7 +1374,10 @@ class _PrivacySectionState extends State<_PrivacySection> {
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute<void>(
-                          builder: (_) => SecurityDashboardView(controller: _sec),
+                          builder: (_) => SecurityDashboardView(
+                            controller: _sec,
+                            strings: const sec_l10n.AppStrings(sec_models.AppLanguage.en),
+                          ),
                         ),
                       ),
                     ),

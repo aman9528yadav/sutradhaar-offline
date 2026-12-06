@@ -29,8 +29,8 @@ import 'pocket_calc/pocket_calc_entry.dart' show PocketCalcScreen;
 import 'qr_suite/main.dart' show QrSuiteScreen;
 import 'flashlight/flashlight_screen.dart' show FlashlightScreen;
 import 'security/app_lock_guard.dart';
-import 'security/security_controller.dart';
-import 'security/security_models.dart';
+import 'security/state/security_controller.dart';
+import 'security/models/security_models.dart';
 import 'settings/screens/sutradhaar_settings_shell.dart'
     show SutradhaarSettingsShell;
 import 'settings/state/settings_controller.dart' show SettingsController;
@@ -52,13 +52,15 @@ class DashboardScreen extends StatefulWidget {
   State<DashboardScreen> createState() => _DashboardScreenState();
 }
 
-class _DashboardScreenState extends State<DashboardScreen> {
+class _DashboardScreenState extends State<DashboardScreen>
+    with WidgetsBindingObserver {
   late final SutradhaarController _bentoCtrl;
   StreamSubscription<String>? _notifSub;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _bentoCtrl = SutradhaarController(
       onLaunchTool: _openRealTool,
       onAddCalendarEvent: (dateIso, title, time, cat) {
@@ -90,7 +92,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _bentoCtrl.refreshClock();
+      _syncLive();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _notifSub?.cancel();
     _bentoCtrl.dispose();
     super.dispose();
@@ -103,7 +114,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       case 'calendar':
         _bentoCtrl.launchToolById('calendar');
       case 'habit':
-        _openWidget(AppLockGuard(controller: SecurityController.instance, section: GuardedSectionId.habit, title: 'Habit locked', child: const HabitHubApp()));
+        _openWidget(AppLockGuard(controller: SecurityController.instance, section: GuardedSectionId.habits, title: 'Habit locked', child: const HabitHubApp()));
       case 'warranty':
         _bentoCtrl.launchToolById('warranty');
       case 'note':
@@ -130,78 +141,98 @@ class _DashboardScreenState extends State<DashboardScreen> {
       case 'calculator':
         _openWidget(AppLockGuard(controller: SecurityController.instance, section: GuardedSectionId.calculator, title: 'Calculator locked', child: CalculatorScreen(darkMode: dark)));
       case 'calendar':
-        _openWidget(widget.calendarBuilder(widget.controller));
+        _openWidget(AppLockGuard(controller: SecurityController.instance, section: GuardedSectionId.calendar, title: 'Calendar locked', child: widget.calendarBuilder(widget.controller)));
       case 'converter':
-        _openWidget(const ConverterToolPage());
+        _openWidget(AppLockGuard(controller: SecurityController.instance, section: GuardedSectionId.converter, title: 'Converter locked', child: const ConverterToolPage()));
       case 'budget':
-        _openWidget(ArthaFlowScreen(darkMode: dark));
+        _openWidget(AppLockGuard(controller: SecurityController.instance, section: GuardedSectionId.budget, title: 'Budget locked', child: ArthaFlowScreen(darkMode: dark)));
       case 'timer':
-        _openWidget(const TimerStopwatchScreen(initialMode: AppMode.timer));
+        _openWidget(AppLockGuard(controller: SecurityController.instance, section: GuardedSectionId.timer, title: 'Timer locked', child: const TimerStopwatchScreen(initialMode: AppMode.timer)));
       case 'stopwatch':
-        _openWidget(const TimerStopwatchScreen(initialMode: AppMode.stopwatch));
+        _openWidget(AppLockGuard(controller: SecurityController.instance, section: GuardedSectionId.stopwatch, title: 'Stopwatch locked', child: const TimerStopwatchScreen(initialMode: AppMode.stopwatch)));
       case 'khata':
-        _openWidget(ApnaKhataScreen(darkMode: dark));
+        _openWidget(AppLockGuard(controller: SecurityController.instance, section: GuardedSectionId.khata, title: 'Khata locked', child: ApnaKhataScreen(darkMode: dark)));
       case 'vault':
         _openWidget(AppLockGuard(controller: SecurityController.instance, section: GuardedSectionId.vault, title: 'Vault locked', child: PasswordVaultScreen(darkMode: dark)));
       case 'emi':
-        _openWidget(const PocketCalcScreen(initialTab: CalcTab.emi));
+        _openWidget(AppLockGuard(controller: SecurityController.instance, section: GuardedSectionId.emi, title: 'EMI locked', child: const PocketCalcScreen(initialTab: CalcTab.emi)));
       case 'discount':
-        _openWidget(const PocketCalcScreen(initialTab: CalcTab.discount));
+        _openWidget(AppLockGuard(controller: SecurityController.instance, section: GuardedSectionId.discount, title: 'Discount locked', child: const PocketCalcScreen(initialTab: CalcTab.discount)));
       case 'split':
-        _openWidget(const PocketCalcScreen(initialTab: CalcTab.splitBill));
+        _openWidget(AppLockGuard(controller: SecurityController.instance, section: GuardedSectionId.split, title: 'Split locked', child: const PocketCalcScreen(initialTab: CalcTab.splitBill)));
       case 'warranty':
-        _openWidget(WarrantyVaultScreen(darkMode: dark));
+        _openWidget(AppLockGuard(controller: SecurityController.instance, section: GuardedSectionId.warranty, title: 'Warranty locked', child: WarrantyVaultScreen(darkMode: dark)));
       case 'mandi':
-        _openWidget(MandiScreen(darkMode: dark));
+        _openWidget(AppLockGuard(controller: SecurityController.instance, section: GuardedSectionId.mandi, title: 'Mandi locked', child: MandiScreen(darkMode: dark)));
       case 'qr':
-        _openWidget(QrSuiteScreen(darkMode: dark));
+        _openWidget(AppLockGuard(controller: SecurityController.instance, section: GuardedSectionId.qr, title: 'QR locked', child: QrSuiteScreen(darkMode: dark)));
       case 'flashlight':
-        _openWidget(FlashlightScreen(darkMode: dark));
+        _openWidget(AppLockGuard(controller: SecurityController.instance, section: GuardedSectionId.flashlight, title: 'Flashlight locked', child: FlashlightScreen(darkMode: dark)));
       case 'datecalc':
-        _openWidget(DateCalcScreen(darkMode: dark));
+        _openWidget(AppLockGuard(controller: SecurityController.instance, section: GuardedSectionId.datecalc, title: 'DateCalc locked', child: DateCalcScreen(darkMode: dark)));
       case 'history':
         _openWidget(
-          HistoryScreen(
-            controller: HistoryController(),
-            onReuseInTool: (item) {
-              final copyText = item.expression ?? item.fromValue ?? item.query ?? item.payload ?? item.presetName ?? '';
-              if (copyText.isNotEmpty) {
-                Clipboard.setData(ClipboardData(text: copyText));
-              }
-              Navigator.of(context).pop();
-              final dark = _bentoCtrl.isDark;
-              switch (item.type) {
-                case HistoryToolType.calculator:
-                  _openWidget(CalculatorScreen(
-                    darkMode: dark,
-                    initialExpression: item.expression,
-                  ));
-                case HistoryToolType.converter:
-                  _openWidget(ConverterToolPage(
-                    initialInput: item.fromValue,
-                  ));
-                case HistoryToolType.timer:
-                  _openRealTool('timer', tool);
-                case HistoryToolType.stopwatch:
-                  _openRealTool('stopwatch', tool);
-                case HistoryToolType.datecalc:
-                  _openRealTool('datecalc', tool);
-                case HistoryToolType.qrcode:
-                  _openWidget(QrSuiteScreen(
-                    darkMode: dark,
-                    initialPayload: item.payload,
-                  ));
-                case HistoryToolType.all:
-                  break;
-              }
-            },
+          AppLockGuard(
+            controller: SecurityController.instance,
+            section: GuardedSectionId.history,
+            title: 'History locked',
+            child: HistoryScreen(
+              controller: HistoryController(),
+              onReuseInTool: (item) {
+                final copyText = item.expression ?? item.fromValue ?? item.query ?? item.payload ?? item.presetName ?? '';
+                if (copyText.isNotEmpty) {
+                  Clipboard.setData(ClipboardData(text: copyText));
+                }
+                Navigator.of(context).pop();
+                final dark = _bentoCtrl.isDark;
+                switch (item.type) {
+                  case HistoryToolType.calculator:
+                    _openWidget(AppLockGuard(
+                      controller: SecurityController.instance,
+                      section: GuardedSectionId.calculator,
+                      title: 'Calculator locked',
+                      child: CalculatorScreen(
+                        darkMode: dark,
+                        initialExpression: item.expression,
+                      ),
+                    ));
+                  case HistoryToolType.converter:
+                    _openWidget(AppLockGuard(
+                      controller: SecurityController.instance,
+                      section: GuardedSectionId.converter,
+                      title: 'Converter locked',
+                      child: ConverterToolPage(
+                        initialInput: item.fromValue,
+                      ),
+                    ));
+                  case HistoryToolType.timer:
+                    _openRealTool('timer', tool);
+                  case HistoryToolType.stopwatch:
+                    _openRealTool('stopwatch', tool);
+                  case HistoryToolType.datecalc:
+                    _openRealTool('datecalc', tool);
+                  case HistoryToolType.qrcode:
+                    _openWidget(AppLockGuard(
+                      controller: SecurityController.instance,
+                      section: GuardedSectionId.qr,
+                      title: 'QR locked',
+                      child: QrSuiteScreen(
+                        darkMode: dark,
+                        initialPayload: item.payload,
+                      ),
+                    ));
+                  case HistoryToolType.all:
+                    break;
+                }
+              },
+            ),
           ),
         );
       case 'notes':
-        _openWidget(NotesScreen(darkMode: dark));
+        _openWidget(AppLockGuard(controller: SecurityController.instance, section: GuardedSectionId.notes, title: 'Notes locked', child: NotesScreen(darkMode: dark)));
       case 'habits':
       case 'copilot':
-        _openWidget(AppLockGuard(controller: SecurityController.instance, section: GuardedSectionId.habit, title: 'Habit locked', child: const HabitHubApp()));
+        _openWidget(AppLockGuard(controller: SecurityController.instance, section: GuardedSectionId.habits, title: 'Habit locked', child: const HabitHubApp()));
     }
   }
 
@@ -441,7 +472,7 @@ class _TopHeader extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  'Fri, 4 Dec 2026 • ${c.liveFormattedTime}',
+                  '${c.liveFormattedDate} • ${c.liveFormattedTime}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(

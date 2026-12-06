@@ -12,11 +12,13 @@ import '../widgets/sutradhaar_emblem.dart';
 class LockScreenView extends StatefulWidget {
   final SecurityController controller;
   final AppStrings strings;
+  final VoidCallback? onCancelSectionChallenge;
 
   const LockScreenView({
     super.key,
     required this.controller,
     required this.strings,
+    this.onCancelSectionChallenge,
   });
 
   @override
@@ -66,10 +68,12 @@ class _LockScreenViewState extends State<LockScreenView> {
     final activeMethod = tabs[safeIndex].method;
 
     GuardedSectionInfo? challengeInfo;
-    if (c.sectionChallenge != null) {
-      challengeInfo = GuardedSectionInfo.all.firstWhere(
-        (e) => e.id == c.sectionChallenge,
-      );
+    if (!c.isLocked && c.sectionChallenge != null) {
+      final matches =
+          GuardedSectionInfo.all.where((e) => e.id == c.sectionChallenge);
+      if (matches.isNotEmpty) {
+        challengeInfo = matches.first;
+      }
     }
 
     String? resolvedError;
@@ -142,7 +146,10 @@ class _LockScreenViewState extends State<LockScreenView> {
                     children: [
                       if (challengeInfo != null)
                         TextButton(
-                          onPressed: c.cancelSectionChallenge,
+                          onPressed: () {
+                            c.cancelSectionChallenge();
+                            widget.onCancelSectionChallenge?.call();
+                          },
                           child: Text(
                             str.cancelChallenge,
                             style: TextStyle(

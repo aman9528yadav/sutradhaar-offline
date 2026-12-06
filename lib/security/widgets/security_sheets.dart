@@ -553,3 +553,340 @@ class _MiniNumberPad extends StatelessWidget {
     );
   }
 }
+
+Future<void> showCreatePinSheet({
+  required BuildContext context,
+  required AppStrings strings,
+  required ValueChanged<String> onPinCreated,
+}) {
+  final tokens = SutradhaarTheme.of(context);
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: tokens.surfaceCard,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    builder: (ctx) => _CreatePinSheetContent(
+      strings: strings,
+      onPinCreated: onPinCreated,
+    ),
+  );
+}
+
+class _CreatePinSheetContent extends StatefulWidget {
+  final AppStrings strings;
+  final ValueChanged<String> onPinCreated;
+
+  const _CreatePinSheetContent({
+    required this.strings,
+    required this.onPinCreated,
+  });
+
+  @override
+  State<_CreatePinSheetContent> createState() => _CreatePinSheetContentState();
+}
+
+class _CreatePinSheetContentState extends State<_CreatePinSheetContent> {
+  int _step = 0; // 0 = enter new pin, 1 = confirm pin
+  String _buffer = '';
+  String _pendingPin = '';
+  String? _error;
+
+  void _onDigit(String d) {
+    if (_buffer.length >= 4) return;
+    FeedbackService.tapLight();
+    setState(() {
+      _error = null;
+      _buffer += d;
+    });
+
+    if (_buffer.length == 4) {
+      Future.delayed(const Duration(milliseconds: 120), _evaluateStep);
+    }
+  }
+
+  void _onBackspace() {
+    if (_buffer.isEmpty) return;
+    FeedbackService.selection();
+    setState(() {
+      _error = null;
+      _buffer = _buffer.substring(0, _buffer.length - 1);
+    });
+  }
+
+  void _evaluateStep() {
+    if (!mounted) return;
+    if (_step == 0) {
+      FeedbackService.selection();
+      setState(() {
+        _pendingPin = _buffer;
+        _step = 1;
+        _buffer = '';
+        _error = null;
+      });
+    } else {
+      if (_buffer == _pendingPin) {
+        widget.onPinCreated(_pendingPin);
+        Navigator.of(context).pop();
+      } else {
+        FeedbackService.error();
+        setState(() {
+          _buffer = '';
+          _error = widget.strings.pinMismatchError;
+          _step = 0;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = SutradhaarTheme.of(context);
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final stepTitle = _step == 0 ? 'Create 4-Digit PIN' : 'Confirm 4-Digit PIN';
+
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(20, 14, 20, 20 + bottomInset),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 38,
+              height: 4,
+              decoration: BoxDecoration(
+                color: tokens.borderSubtle,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Set Security PIN',
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: tokens.textPrimary,
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: AppIcons.close(tokens.textSecondary, size: 20),
+                ),
+              ],
+            ),
+            Text(
+              stepTitle,
+              style: TextStyle(
+                fontSize: 13,
+                color: tokens.accentGold,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: List.generate(4, (i) {
+                final filled = i < _buffer.length;
+                return Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 8),
+                  width: 14,
+                  height: 14,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: filled ? tokens.accentSaffron : Colors.transparent,
+                    border: Border.all(
+                      color: _error != null ? tokens.danger : tokens.accentGold,
+                      width: 2,
+                    ),
+                  ),
+                );
+              }),
+            ),
+            const SizedBox(height: 10),
+            if (_error != null)
+              Text(
+                _error!,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: tokens.danger,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            const SizedBox(height: 16),
+            _MiniNumberPad(
+              onDigit: _onDigit,
+              onBackspace: _onBackspace,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+Future<void> showVerifyPinSheet({
+  required BuildContext context,
+  required AppStrings strings,
+  required String currentSavedPin,
+  required VoidCallback onVerified,
+  String title = 'Enter PIN to Disable Lock',
+}) {
+  final tokens = SutradhaarTheme.of(context);
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: tokens.surfaceCard,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    builder: (ctx) => _VerifyPinSheetContent(
+      strings: strings,
+      currentSavedPin: currentSavedPin,
+      onVerified: onVerified,
+      title: title,
+    ),
+  );
+}
+
+class _VerifyPinSheetContent extends StatefulWidget {
+  final AppStrings strings;
+  final String currentSavedPin;
+  final VoidCallback onVerified;
+  final String title;
+
+  const _VerifyPinSheetContent({
+    required this.strings,
+    required this.currentSavedPin,
+    required this.onVerified,
+    required this.title,
+  });
+
+  @override
+  State<_VerifyPinSheetContent> createState() => _VerifyPinSheetContentState();
+}
+
+class _VerifyPinSheetContentState extends State<_VerifyPinSheetContent> {
+  String _buffer = '';
+  String? _error;
+
+  void _onDigit(String d) {
+    if (_buffer.length >= 4) return;
+    FeedbackService.tapLight();
+    setState(() {
+      _error = null;
+      _buffer += d;
+    });
+
+    if (_buffer.length == 4) {
+      Future.delayed(const Duration(milliseconds: 120), _evaluatePin);
+    }
+  }
+
+  void _onBackspace() {
+    if (_buffer.isEmpty) return;
+    FeedbackService.selection();
+    setState(() {
+      _error = null;
+      _buffer = _buffer.substring(0, _buffer.length - 1);
+    });
+  }
+
+  void _evaluatePin() {
+    if (!mounted) return;
+    if (_buffer == widget.currentSavedPin) {
+      FeedbackService.success();
+      widget.onVerified();
+      Navigator.of(context).pop();
+    } else {
+      FeedbackService.error();
+      setState(() {
+        _buffer = '';
+        _error = widget.strings.wrongPinError;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = SutradhaarTheme.of(context);
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(20, 14, 20, 20 + bottomInset),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 38,
+              height: 4,
+              decoration: BoxDecoration(
+                color: tokens.borderSubtle,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Text(
+                    widget.title,
+                    style: TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                      color: tokens.textPrimary,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: AppIcons.close(tokens.textSecondary, size: 20),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: List.generate(4, (i) {
+                final filled = i < _buffer.length;
+                return Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 8),
+                  width: 14,
+                  height: 14,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: filled ? tokens.accentSaffron : Colors.transparent,
+                    border: Border.all(
+                      color: _error != null ? tokens.danger : tokens.accentGold,
+                      width: 2,
+                    ),
+                  ),
+                );
+              }),
+            ),
+            const SizedBox(height: 10),
+            if (_error != null)
+              Text(
+                _error!,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: tokens.danger,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            const SizedBox(height: 16),
+            _MiniNumberPad(
+              onDigit: _onDigit,
+              onBackspace: _onBackspace,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

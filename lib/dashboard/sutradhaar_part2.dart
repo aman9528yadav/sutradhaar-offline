@@ -986,7 +986,7 @@ class _HeroCommandDockState extends State<HeroCommandDock> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
-                            'GOOD DAY • 4 DEC 2026',
+                            c.heroFormattedDate,
                             style: TextStyle(
                               fontFamily: 'JetBrainsMono',
                               fontSize: 9.5,
@@ -1775,7 +1775,7 @@ class QuickAppsSection extends StatelessWidget {
               ),
               const SizedBox(width: 5),
               Text(
-                '(${pinned.length}/8)',
+                '(${pinned.length}/12)',
                 style: TextStyle(
                   fontFamily: 'JetBrainsMono',
                   fontSize: 10,
@@ -1947,7 +1947,7 @@ class QuickAppsSection extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  'TAP TO PIN / UNPIN (MAX 8)',
+                  'TAP TO PIN / UNPIN (MAX 12)',
                   style: TextStyle(
                     fontFamily: 'JetBrainsMono',
                     fontSize: 9,
@@ -2383,7 +2383,7 @@ class _CalendarPanchangEventsSectionState
                     ),
                   ),
                   child: Text(
-                    '${c.todayScrollDirection == 'left' ? '← ' : ''}Today • 4 Dec${c.todayScrollDirection == 'right' ? ' →' : ''}',
+                    '${c.todayScrollDirection == 'left' ? '← ' : ''}Today • ${c.todayShortDate}${c.todayScrollDirection == 'right' ? ' →' : ''}',
                     style: TextStyle(
                       fontFamily: 'JetBrainsMono',
                       fontSize: 9,

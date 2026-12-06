@@ -4,7 +4,7 @@ enum AppLanguage { en, hi }
 
 enum GuardedSectionId {
   app,
-  calculator, calendar, converter, budget, timer, stopwatch, khata, vault, emi, discount, split, warranty, mandi, qr, datecalc, history, notes, habits,
+  calculator, calendar, converter, budget, timer, stopwatch, khata, vault, emi, discount, split, warranty, mandi, qr, flashlight, datecalc, history, notes, habits,
   membership,
   parivaarVault,
   documents,
@@ -70,32 +70,137 @@ class GuardedSectionInfo {
 
   static const List<GuardedSectionInfo> all = [
     GuardedSectionInfo(
-      id: GuardedSectionId.membership,
-      titleEn: 'Membership & Billing',
-      titleHi: 'सदस्यता और बिलिंग',
-      subtitleEn: 'Pro/Parivaar plan, GST invoices & redemption codes',
-      subtitleHi: 'प्रो/परिवार प्लान, GST चालान और रिडेम्पशन कोड',
+      id: GuardedSectionId.calculator,
+      titleEn: 'Calculator',
+      titleHi: 'कैलकुलेटर',
+      subtitleEn: 'Standard & advanced calculations',
+      subtitleHi: 'मानक और उन्नत गणनाएं',
     ),
     GuardedSectionInfo(
-      id: GuardedSectionId.parivaarVault,
-      titleEn: 'Parivaar Family Vault',
-      titleHi: 'परिवार फैमिली वॉल्ट',
-      subtitleEn: '5-member shared access keys & family records',
-      subtitleHi: '5-सदस्य साझा एक्सेस कुंजी और पारिवारिक रिकॉर्ड',
+      id: GuardedSectionId.calendar,
+      titleEn: 'Calendar',
+      titleHi: 'कैलेंडर',
+      subtitleEn: 'Events, reminders & schedule',
+      subtitleHi: 'इवेंट, रिमाइंडर और शेड्यूल',
     ),
     GuardedSectionInfo(
-      id: GuardedSectionId.documents,
-      titleEn: 'Saved Certificates & Docs',
-      titleHi: 'सहेजे गए प्रमाण पत्र और दस्तावेज़',
-      subtitleEn: 'Activation certificates & encrypted exports',
-      subtitleHi: 'सक्रियण प्रमाण पत्र और एन्क्रिप्टेड निर्यात',
+      id: GuardedSectionId.converter,
+      titleEn: 'Unit Converter',
+      titleHi: 'यूनिट कन्वर्टर',
+      subtitleEn: 'Measurement & currency conversions',
+      subtitleHi: 'माप और मुद्रा रूपांतरण',
     ),
     GuardedSectionInfo(
-      id: GuardedSectionId.payments,
-      titleEn: 'UPI AutoPay & Cards',
-      titleHi: 'UPI ऑटोपे और कार्ड',
-      subtitleEn: 'Mandate handles, saved cards & billing preferences',
-      subtitleHi: 'मैंडेट हैंडल, सहेजे गए कार्ड और बिलिंग प्राथमिकताएं',
+      id: GuardedSectionId.budget,
+      titleEn: 'ArthaFlow Budget',
+      titleHi: 'अर्थफ्लो बजट',
+      subtitleEn: 'Financial tracking & expenses',
+      subtitleHi: 'वित्तीय ट्रैकिंग और खर्च',
+    ),
+    GuardedSectionInfo(
+      id: GuardedSectionId.timer,
+      titleEn: 'Timer',
+      titleHi: 'टाइमर',
+      subtitleEn: 'Countdown timer utility',
+      subtitleHi: 'काउंटडाउन टाइमर उपयोगिता',
+    ),
+    GuardedSectionInfo(
+      id: GuardedSectionId.stopwatch,
+      titleEn: 'Stopwatch',
+      titleHi: 'स्टॉपवॉच',
+      subtitleEn: 'Lap time & interval tracking',
+      subtitleHi: 'लैप टाइम और अंतराल ट्रैकिंग',
+    ),
+    GuardedSectionInfo(
+      id: GuardedSectionId.khata,
+      titleEn: 'Apna Khata',
+      titleHi: 'अपना खाता',
+      subtitleEn: 'Ledger & transaction records',
+      subtitleHi: 'खाता बही और लेनदेन रिकॉर्ड',
+    ),
+    GuardedSectionInfo(
+      id: GuardedSectionId.vault,
+      titleEn: 'Password Vault',
+      titleHi: 'पासवर्ड वॉल्ट',
+      subtitleEn: 'Encrypted credential storage',
+      subtitleHi: 'एन्क्रिप्टेड क्रेडेंशियल स्टोरेज',
+    ),
+    GuardedSectionInfo(
+      id: GuardedSectionId.emi,
+      titleEn: 'EMI Calculator',
+      titleHi: 'EMI कैलकुलेटर',
+      subtitleEn: 'Loan & installment calculations',
+      subtitleHi: 'ऋण और किस्त गणना',
+    ),
+    GuardedSectionInfo(
+      id: GuardedSectionId.discount,
+      titleEn: 'Discount Calculator',
+      titleHi: 'डिस्काउंट कैलकुलेटर',
+      subtitleEn: 'Savings & markdown calculations',
+      subtitleHi: 'बचत और मार्कडाउन गणना',
+    ),
+    GuardedSectionInfo(
+      id: GuardedSectionId.split,
+      titleEn: 'Bill Splitter',
+      titleHi: 'बिल स्प्लिटर',
+      subtitleEn: 'Share expenses among friends',
+      subtitleHi: 'मित्रों के बीच खर्च साझा करें',
+    ),
+    GuardedSectionInfo(
+      id: GuardedSectionId.warranty,
+      titleEn: 'Warranty Tracker',
+      titleHi: 'वारंटी ट्रैकर',
+      subtitleEn: 'Product warranties & receipts',
+      subtitleHi: 'उत्पाद वारंटी और रसीदें',
+    ),
+    GuardedSectionInfo(
+      id: GuardedSectionId.mandi,
+      titleEn: 'Mandi Prices',
+      titleHi: 'मंडी भाव',
+      subtitleEn: 'Agricultural commodity rates',
+      subtitleHi: 'कृषि जिंस दरें',
+    ),
+    GuardedSectionInfo(
+      id: GuardedSectionId.qr,
+      titleEn: 'QR Suite',
+      titleHi: 'क्यूआर सूट',
+      subtitleEn: 'QR scanner & generator',
+      subtitleHi: 'क्यूआर स्कैनर और जनरेटर',
+    ),
+    GuardedSectionInfo(
+      id: GuardedSectionId.flashlight,
+      titleEn: 'Flashlight',
+      titleHi: 'टॉर्च',
+      subtitleEn: 'Torch & SOS strobe utility',
+      subtitleHi: 'टॉर्च और एसओएस स्ट्रोब उपयोगिता',
+    ),
+    GuardedSectionInfo(
+      id: GuardedSectionId.datecalc,
+      titleEn: 'Date Calculator',
+      titleHi: 'दिनांक कैलकुलेटर',
+      subtitleEn: 'Date difference & intervals',
+      subtitleHi: 'दिनांक अंतर और अंतराल',
+    ),
+    GuardedSectionInfo(
+      id: GuardedSectionId.history,
+      titleEn: 'History',
+      titleHi: 'इतिहास',
+      subtitleEn: 'Activity and calculation history',
+      subtitleHi: 'गतिविधि और गणना इतिहास',
+    ),
+    GuardedSectionInfo(
+      id: GuardedSectionId.notes,
+      titleEn: 'Notes',
+      titleHi: 'नोट्स',
+      subtitleEn: 'Secure notes & memos',
+      subtitleHi: 'सुरक्षित नोट्स और मेमो',
+    ),
+    GuardedSectionInfo(
+      id: GuardedSectionId.habits,
+      titleEn: 'Habit Hub',
+      titleHi: 'आदत हब',
+      subtitleEn: 'Daily habits & streak tracking',
+      subtitleHi: 'दैनिक आदतें और स्ट्रीक ट्रैकिंग',
     ),
   ];
 }
@@ -181,46 +286,23 @@ class SecuritySettingsState {
     required this.logs,
   });
 
+  bool get pinIsSet => pinCode.length == 4;
+
   factory SecuritySettingsState.initial() {
-    final now = DateTime.now();
-    return SecuritySettingsState(
+    return const SecuritySettingsState(
       language: AppLanguage.en,
-      appLockEnabled: true,
-      touchIdEnabled: true,
-      faceIdEnabled: true,
+      appLockEnabled: false,
+      touchIdEnabled: false,
+      faceIdEnabled: false,
       pinFallbackEnabled: true,
-      pinCode: '1234',
+      pinCode: '',
       autoLockSeconds: 60,
-      sectionLocks: const {
-        GuardedSectionId.membership: true,
-        GuardedSectionId.parivaarVault: true,
-        GuardedSectionId.documents: true,
-        GuardedSectionId.payments: true,
-      },
+      sectionLocks: {},
       maskNotifications: true,
       blurRecentApps: true,
       vibrateOnError: true,
       intruderSelfieAlert: true,
-      logs: [
-        SecurityLogEntry(
-          id: 'seed-1',
-          kind: SecurityLogKind.unlockSuccess,
-          titleEn: 'App Unlocked via Touch ID',
-          titleHi: 'Touch ID द्वारा ऐप अनलॉक किया गया',
-          detailEn: 'Biometric hardware signature verified',
-          detailHi: 'बायोमेट्रिक हार्डवेयर हस्ताक्षर सत्यापित',
-          timestamp: now.subtract(const Duration(minutes: 14)),
-        ),
-        SecurityLogEntry(
-          id: 'seed-2',
-          kind: SecurityLogKind.settingsUpdated,
-          titleEn: 'Parivaar Vault Guard Enabled',
-          titleHi: 'परिवार वॉल्ट सुरक्षा सक्रिय की गई',
-          detailEn: 'Requires biometric or 4-digit PIN',
-          detailHi: 'बायोमेट्रिक या 4-अंकीय पिन आवश्यक है',
-          timestamp: now.subtract(const Duration(hours: 3)),
-        ),
-      ],
+      logs: [],
     );
   }
 
@@ -277,12 +359,10 @@ class SecuritySettingsState {
 
   factory SecuritySettingsState.decode(String raw) {
     final map = jsonDecode(raw) as Map<String, dynamic>;
-    final defaults = SecuritySettingsState.initial();
     final rawSections = map['sectionLocks'] as Map<String, dynamic>? ?? {};
     final parsedSections = <GuardedSectionId, bool>{};
     for (final id in GuardedSectionId.values) {
-      parsedSections[id] =
-          rawSections[id.name] as bool? ?? defaults.sectionLocks[id]!;
+      parsedSections[id] = rawSections[id.name] as bool? ?? false;
     }
     final rawLogs = map['logs'] as List<dynamic>? ?? [];
     final parsedLogs = rawLogs
@@ -292,20 +372,18 @@ class SecuritySettingsState {
 
     return SecuritySettingsState(
       language: map['language'] == 'hi' ? AppLanguage.hi : AppLanguage.en,
-      appLockEnabled: map['appLockEnabled'] as bool? ?? true,
-      touchIdEnabled: map['touchIdEnabled'] as bool? ?? true,
-      faceIdEnabled: map['faceIdEnabled'] as bool? ?? true,
-      pinFallbackEnabled: map['pinFallbackEnabled'] as bool? ?? true,
-      pinCode: (map['pinCode'] as String?)?.length == 4
-          ? map['pinCode'] as String
-          : '1234',
+      appLockEnabled: map['appLockEnabled'] == true,
+      touchIdEnabled: map['touchIdEnabled'] == true,
+      faceIdEnabled: map['faceIdEnabled'] == true,
+      pinFallbackEnabled: map['pinFallbackEnabled'] != false,
+      pinCode: (map['pinCode'] as String?) ?? '',
       autoLockSeconds: map['autoLockSeconds'] as int? ?? 60,
       sectionLocks: parsedSections,
       maskNotifications: map['maskNotifications'] as bool? ?? true,
       blurRecentApps: map['blurRecentApps'] as bool? ?? true,
       vibrateOnError: map['vibrateOnError'] as bool? ?? true,
       intruderSelfieAlert: map['intruderSelfieAlert'] as bool? ?? true,
-      logs: parsedLogs.isEmpty ? defaults.logs : parsedLogs,
+      logs: parsedLogs,
     );
   }
 }

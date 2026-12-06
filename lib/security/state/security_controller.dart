@@ -6,9 +6,15 @@ import '../services/feedback_service.dart';
 
 class SecurityController extends ChangeNotifier {
   static const String _storageKey = 'sutradhaar_security_v1';
+  static final SecurityController instance = SecurityController(isSingleton: true);
+
+  final bool _isSingleton;
+  Future<void>? _initFuture;
+
+  SecurityController({bool isSingleton = false}) : _isSingleton = isSingleton;
 
   SecuritySettingsState _settings = SecuritySettingsState.initial();
-  bool _isLocked = true;
+  bool _isLocked = false;
   GuardedSectionId? _sectionChallenge;
   final Set<GuardedSectionId> _sessionUnlockedSections = {};
 
@@ -22,6 +28,7 @@ class SecurityController extends ChangeNotifier {
 
   int _autoLockRemaining = 60;
   Timer? _autoLockTimer;
+  DateTime? _pausedAt;
 
   bool _intruderAlertCaptured = false;
 
@@ -39,7 +46,19 @@ class SecurityController extends ChangeNotifier {
   int get autoLockRemaining => _autoLockRemaining;
   bool get intruderAlertCaptured => _intruderAlertCaptured;
 
-  Future<void> initialize() async {
+  bool get hasAuthMethod =>
+      (_settings.pinFallbackEnabled && _settings.pinIsSet) ||
+      _settings.touchIdEnabled ||
+      _settings.faceIdEnabled;
+
+  bool isSectionLocked(GuardedSectionId id) =>
+      (_settings.sectionLocks[id] ?? false) && hasAuthMethod;
+
+  Future<void> initialize() {
+    return _initFuture ??= _doInitialize();
+  }
+
+  Future<void> _doInitialize() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(_storageKey);
@@ -49,7 +68,7 @@ class SecurityController extends ChangeNotifier {
     } catch (_) {
       _settings = SecuritySettingsState.initial();
     }
-    _isLocked = _settings.appLockEnabled;
+    _isLocked = _settings.appLockEnabled && hasAuthMethod;
     _autoLockRemaining = _settings.autoLockSeconds;
     notifyListeners();
   }
@@ -112,16 +131,88 @@ class SecurityController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void startSectionChallenge(GuardedSectionId id) {
-    final isGuarded = _settings.sectionLocks[id] ?? false;
-    if (!isGuarded) {
-      FeedbackService.selection();
+  void lockAllSectionsNow({bool simulatedTimeout = false}) {
+    _stopAutoLockCountdown();
+    _sectionChallenge = null;
+    _sessionUnlockedSections.clear();
+    _enteredPin = '';
+    _pinErrorMessage = null;
+    if (simulatedTimeout) {
+      _addLog(
+        kind: SecurityLogKind.settingsUpdated,
+        titleEn: 'Tool Auto-Lock Triggered',
+        titleHi: 'टूल ऑटो-लॉक सक्रिय हुआ',
+        detailEn: 'Locked tools secured after inactivity window',
+        detailHi: 'निष्क्रियता अवधि के बाद लॉक किए गए टूल सुरक्षित किए गए',
+      );
+      _persist();
+    }
+    notifyListeners();
+  }
+
+  void relockSectionOnExit(GuardedSectionId id) {
+    if (_settings.autoLockSeconds == 0) {
+      _sessionUnlockedSections.remove(id);
+    }
+    clearSectionChallengeIfMatch(id);
+  }
+
+  void onAppPaused() {
+    _pausedAt = DateTime.now();
+    if (_settings.autoLockSeconds == 0) {
+      final hadUnlockedSections = _sessionUnlockedSections.isNotEmpty;
+      _sessionUnlockedSections.clear();
+      if (_settings.appLockEnabled && hasAuthMethod) {
+        lockAppNow();
+      } else if (hadUnlockedSections) {
+        notifyListeners();
+      }
+    }
+  }
+
+  void onAppResumed() {
+    final pausedAt = _pausedAt;
+    _pausedAt = null;
+    final duration = _settings.autoLockSeconds;
+    if (pausedAt != null && duration > 0) {
+      final elapsed = DateTime.now().difference(pausedAt).inSeconds;
+      if (elapsed >= duration) {
+        if (_settings.appLockEnabled && hasAuthMethod) {
+          lockAppNow(simulatedTimeout: true);
+        } else if (_sessionUnlockedSections.isNotEmpty) {
+          lockAllSectionsNow(simulatedTimeout: true);
+        }
+        return;
+      }
+    }
+    resetUserActivityTimer();
+  }
+
+  void prepareSectionChallenge(GuardedSectionId id) {
+    if (!isSectionLocked(id) || _sessionUnlockedSections.contains(id)) {
       return;
     }
-    if (_sessionUnlockedSections.contains(id)) {
-      FeedbackService.selection();
-      _sessionUnlockedSections.remove(id);
-      notifyListeners();
+    _enteredPin = '';
+    _pinErrorMessage = null;
+    _sectionChallenge = id;
+  }
+
+  void clearSectionChallengeIfMatch(GuardedSectionId id) {
+    if (_sectionChallenge == id) {
+      _sectionChallenge = null;
+      _enteredPin = '';
+      _pinErrorMessage = null;
+    }
+  }
+
+  void clearSectionChallengeSilently() {
+    _sectionChallenge = null;
+    _enteredPin = '';
+    _pinErrorMessage = null;
+  }
+
+  void startSectionChallenge(GuardedSectionId id) {
+    if (!isSectionLocked(id) || _sessionUnlockedSections.contains(id)) {
       return;
     }
     FeedbackService.medium();
@@ -132,6 +223,9 @@ class SecurityController extends ChangeNotifier {
   }
 
   void cancelSectionChallenge() {
+    if (_sectionChallenge == null && _enteredPin.isEmpty && _pinErrorMessage == null) {
+      return;
+    }
     FeedbackService.selection();
     _sectionChallenge = null;
     _enteredPin = '';
@@ -239,18 +333,22 @@ class SecurityController extends ChangeNotifier {
       AuthMethodType.pin => '4-अंकीय पिन',
     };
 
-    if (_sectionChallenge != null) {
+    if (!_isLocked && _sectionChallenge != null) {
       final target = _sectionChallenge!;
-      final info = GuardedSectionInfo.all.firstWhere((e) => e.id == target);
+      final matching =
+          GuardedSectionInfo.all.where((e) => e.id == target).toList();
+      final titleEn = matching.isNotEmpty ? matching.first.titleEn : target.name;
+      final titleHi = matching.isNotEmpty ? matching.first.titleHi : target.name;
       _sessionUnlockedSections.add(target);
       _sectionChallenge = null;
       _addLog(
         kind: SecurityLogKind.sectionUnlocked,
-        titleEn: 'Section Unlocked: ${info.titleEn}',
-        titleHi: 'अनुभाग अनलॉक: ${info.titleHi}',
+        titleEn: 'Section Unlocked: $titleEn',
+        titleHi: 'अनुभाग अनलॉक: $titleHi',
         detailEn: 'Verified via $methodLabelEn',
         detailHi: '$methodLabelHi द्वारा सत्यापित',
       );
+      _startAutoLockCountdown();
     } else {
       _isLocked = false;
       _addLog(
@@ -267,27 +365,37 @@ class SecurityController extends ChangeNotifier {
     notifyListeners();
   }
 
+  bool get _shouldRunAutoLockTimer =>
+      !_isLocked &&
+      _settings.autoLockSeconds > 0 &&
+      ((_settings.appLockEnabled && hasAuthMethod) ||
+          _sessionUnlockedSections.isNotEmpty);
+
   void resetUserActivityTimer() {
-    if (_isLocked || !_settings.appLockEnabled) return;
+    if (!_shouldRunAutoLockTimer) return;
     _startAutoLockCountdown();
   }
 
   void _startAutoLockCountdown() {
     _stopAutoLockCountdown();
     final duration = _settings.autoLockSeconds;
-    if (!_settings.appLockEnabled || duration <= 0) {
+    if (!_shouldRunAutoLockTimer) {
       _autoLockRemaining = duration;
       return;
     }
     _autoLockRemaining = duration;
     _autoLockTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (_isLocked || !_settings.appLockEnabled) {
+      if (!_shouldRunAutoLockTimer) {
         timer.cancel();
         return;
       }
       if (_autoLockRemaining <= 1) {
         timer.cancel();
-        lockAppNow(simulatedTimeout: true);
+        if (_settings.appLockEnabled && hasAuthMethod) {
+          lockAppNow(simulatedTimeout: true);
+        } else {
+          lockAllSectionsNow(simulatedTimeout: true);
+        }
       } else {
         _autoLockRemaining -= 1;
         notifyListeners();
@@ -354,6 +462,9 @@ class SecurityController extends ChangeNotifier {
   void setAutoLockSeconds(int seconds) {
     FeedbackService.selection();
     _settings = _settings.copyWith(autoLockSeconds: seconds);
+    if (seconds == 0) {
+      _sessionUnlockedSections.clear();
+    }
     final option = AutoLockOption.presets.firstWhere(
       (e) => e.seconds == seconds,
       orElse: () => AutoLockOption.presets[2],
@@ -436,6 +547,9 @@ class SecurityController extends ChangeNotifier {
 
   @override
   void dispose() {
+    if (_isSingleton) {
+      return;
+    }
     _lockoutTimer?.cancel();
     _autoLockTimer?.cancel();
     super.dispose();
