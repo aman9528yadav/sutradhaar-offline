@@ -216,11 +216,6 @@ class SutradhaarThemeTokens {
             background: Color(0xFFECFDF5),
             foreground: Color(0xFF059669),
           );
-        case SettingsCategoryId.account:
-          return const CategoryBadgeColors(
-            background: Color(0xFFFFF7ED),
-            foreground: Color(0xFFD95D39),
-          );
         case SettingsCategoryId.notifications:
           return const CategoryBadgeColors(
             background: Color(0xFFFEF3C7),
@@ -253,11 +248,6 @@ class SutradhaarThemeTokens {
           return CategoryBadgeColors(
             background: const Color(0xFF059669).withValues(alpha: 0.22),
             foreground: const Color(0xFF34D399),
-          );
-        case SettingsCategoryId.account:
-          return CategoryBadgeColors(
-            background: const Color(0xFFD95D39).withValues(alpha: 0.22),
-            foreground: const Color(0xFFFB923C),
           );
         case SettingsCategoryId.notifications:
           return CategoryBadgeColors(

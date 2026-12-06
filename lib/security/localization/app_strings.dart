@@ -139,4 +139,31 @@ class AppStrings {
   String get autoFillOtpBtn => isHi ? 'डेमो OTP भरें (8492)' : 'Auto-Fill Demo OTP (8492)';
   String get invalidOtpError =>
       isHi ? 'अमान्य OTP। 8492 दर्ज करें।' : 'Invalid OTP. Enter 8492.';
+
+  // Real Biometric Auth Messages
+  String get biometricReasonTouch => isHi
+      ? 'सूत्रधार अनलॉक करने के लिए फिंगरप्रिंट सत्यापित करें'
+      : 'Verify your fingerprint to unlock Sutradhaar';
+  String get biometricReasonFace => isHi
+      ? 'सूत्रधार अनलॉक करने के लिए फेस आईडी सत्यापित करें'
+      : 'Verify Face ID to unlock Sutradhaar';
+  String get biometricFailed => isHi
+      ? 'बायोमेट्रिक पहचान मेल नहीं खाई। पुनः प्रयास करें या पिन चुनें।'
+      : 'Biometric did not match. Try again or use your PIN.';
+  String get biometricCancelled => isHi
+      ? 'बायोमेट्रिक सत्यापन रद्द किया गया। जारी रखने के लिए टैप करें।'
+      : 'Verification cancelled. Tap sensor to retry or switch to PIN.';
+  String get biometricNotEnrolled => isHi
+      ? 'इस डिवाइस पर कोई फिंगरप्रिंट/चेहरा पंजीकृत नहीं है। कृपया पिन का उपयोग करें।'
+      : 'No biometrics enrolled on this device. Please use PIN or enroll in Settings.';
+  String get biometricUnavailable => isHi
+      ? 'इस डिवाइस पर बायोमेट्रिक हार्डवेयर उपलब्ध नहीं है। पिन का उपयोग करें।'
+      : 'Biometric hardware unavailable on this device. Use PIN instead.';
+  String get biometricLockedOut => isHi
+      ? 'बहुत अधिक प्रयास। बायोमेट्रिक अस्थायी रूप से लॉक है — पिन का उपयोग करें।'
+      : 'Too many attempts. Biometrics temporarily locked — use your PIN.';
+  String get biometricError => isHi
+      ? 'बायोमेट्रिक सत्यापन विफल रहा। पुनः प्रयास करें या पिन का उपयोग करें।'
+      : 'Biometric verification failed. Try again or switch to PIN.';
+  String get usePinButton => isHi ? 'पिन उपयोग करें' : 'Use PIN';
 }

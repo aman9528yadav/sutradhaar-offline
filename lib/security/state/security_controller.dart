@@ -2,18 +2,29 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/security_models.dart';
+import '../services/local_biometric_service.dart';
 import '../services/feedback_service.dart';
+import '../services/pin_crypto_store.dart';
 
 class SecurityController extends ChangeNotifier {
   static const String _storageKey = 'sutradhaar_security_v1';
   static final SecurityController instance = SecurityController(isSingleton: true);
 
   final bool _isSingleton;
+  final SecurePinStore _pinStore;
+  final BiometricAuthService _biometricService;
   Future<void>? _initFuture;
 
-  SecurityController({bool isSingleton = false}) : _isSingleton = isSingleton;
+  SecurityController({
+    bool isSingleton = false,
+    SecurePinStore? pinStore,
+    BiometricAuthService? biometricService,
+  })  : _isSingleton = isSingleton,
+        _pinStore = pinStore ?? FlutterSecurePinStore(),
+        _biometricService = biometricService ?? LocalBiometricAuthService();
 
   SecuritySettingsState _settings = SecuritySettingsState.initial();
+  PinHashRecord? _pinRecord;
   bool _isLocked = false;
   GuardedSectionId? _sectionChallenge;
   final Set<GuardedSectionId> _sessionUnlockedSections = {};
@@ -22,6 +33,8 @@ class SecurityController extends ChangeNotifier {
   int _failedAttempts = 0;
   String? _pinErrorMessage;
   int _pinErrorSequence = 0;
+  String? _biometricErrorKey;
+  bool _isAuthenticatingBiometric = false;
 
   int _lockoutRemaining = 0;
   Timer? _lockoutTimer;
@@ -41,6 +54,8 @@ class SecurityController extends ChangeNotifier {
   int get failedAttempts => _failedAttempts;
   String? get pinErrorMessage => _pinErrorMessage;
   int get pinErrorSequence => _pinErrorSequence;
+  String? get biometricErrorKey => _biometricErrorKey;
+  bool get isAuthenticatingBiometric => _isAuthenticatingBiometric;
   int get lockoutRemaining => _lockoutRemaining;
   bool get isLockedOut => _lockoutRemaining > 0;
   int get autoLockRemaining => _autoLockRemaining;
@@ -54,20 +69,56 @@ class SecurityController extends ChangeNotifier {
   bool isSectionLocked(GuardedSectionId id) =>
       (_settings.sectionLocks[id] ?? false) && hasAuthMethod;
 
+  bool verifyPin(String candidate) {
+    if (candidate.length != 4 || _pinRecord == null) return false;
+    return PinSecurityService.verifyPin(
+      candidate,
+      salt: _pinRecord!.salt,
+      hash: _pinRecord!.hash,
+    );
+  }
+
+  Future<bool> isBiometricHardwareAvailable() {
+    return _biometricService.isBiometricAvailable();
+  }
+
   Future<void> initialize() {
     return _initFuture ??= _doInitialize();
   }
 
   Future<void> _doInitialize() async {
+    String? raw;
     try {
       final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_storageKey);
+      raw = prefs.getString(_storageKey);
       if (raw != null && raw.isNotEmpty) {
         _settings = SecuritySettingsState.decode(raw);
       }
     } catch (_) {
       _settings = SecuritySettingsState.initial();
     }
+
+    // One-time migration: hash legacy plaintext PIN from SharedPreferences into
+    // flutter_secure_storage and strip the plaintext pinCode key immediately.
+    if (raw != null && raw.isNotEmpty) {
+      final legacyPin = SecuritySettingsState.extractLegacyPin(raw);
+      if (legacyPin != null) {
+        final migrated = PinSecurityService.createRecord(legacyPin);
+        _pinRecord = migrated;
+        await _pinStore.write(migrated);
+        _settings = _settings.copyWith(pinIsSet: true);
+        await _persist();
+      }
+    }
+
+    _pinRecord ??= await _pinStore.read();
+    final hasValidPinRecord = _pinRecord != null &&
+        _pinRecord!.hash.isNotEmpty &&
+        _pinRecord!.salt.isNotEmpty;
+    if (_settings.pinIsSet != hasValidPinRecord) {
+      _settings = _settings.copyWith(pinIsSet: hasValidPinRecord);
+    }
+
     _isLocked = _settings.appLockEnabled && hasAuthMethod;
     _autoLockRemaining = _settings.autoLockSeconds;
     notifyListeners();
@@ -194,6 +245,7 @@ class SecurityController extends ChangeNotifier {
     }
     _enteredPin = '';
     _pinErrorMessage = null;
+    _biometricErrorKey = null;
     _sectionChallenge = id;
   }
 
@@ -202,6 +254,7 @@ class SecurityController extends ChangeNotifier {
       _sectionChallenge = null;
       _enteredPin = '';
       _pinErrorMessage = null;
+      _biometricErrorKey = null;
     }
   }
 
@@ -209,6 +262,13 @@ class SecurityController extends ChangeNotifier {
     _sectionChallenge = null;
     _enteredPin = '';
     _pinErrorMessage = null;
+    _biometricErrorKey = null;
+  }
+
+  void clearBiometricError() {
+    if (_biometricErrorKey == null) return;
+    _biometricErrorKey = null;
+    notifyListeners();
   }
 
   void startSectionChallenge(GuardedSectionId id) {
@@ -218,30 +278,102 @@ class SecurityController extends ChangeNotifier {
     FeedbackService.medium();
     _enteredPin = '';
     _pinErrorMessage = null;
+    _biometricErrorKey = null;
     _sectionChallenge = id;
     notifyListeners();
   }
 
   void cancelSectionChallenge() {
-    if (_sectionChallenge == null && _enteredPin.isEmpty && _pinErrorMessage == null) {
+    if (_sectionChallenge == null &&
+        _enteredPin.isEmpty &&
+        _pinErrorMessage == null &&
+        _biometricErrorKey == null) {
       return;
     }
     FeedbackService.selection();
     _sectionChallenge = null;
     _enteredPin = '';
     _pinErrorMessage = null;
+    _biometricErrorKey = null;
     notifyListeners();
+  }
+
+  Future<BiometricAuthResult> authenticateWithBiometrics(
+    AuthMethodType method, {
+    required String localizedReason,
+  }) async {
+    if (isLockedOut) {
+      _biometricErrorKey = 'biometric_locked_out';
+      notifyListeners();
+      return const BiometricAuthResult(
+        outcome: BiometricOutcome.lockedOut,
+        errorKey: 'biometric_locked_out',
+      );
+    }
+
+    _isAuthenticatingBiometric = true;
+    _biometricErrorKey = null;
+    notifyListeners();
+
+    final result = await _biometricService.authenticate(
+      localizedReason: localizedReason,
+      biometricOnly: true,
+    );
+
+    _isAuthenticatingBiometric = false;
+
+    if (result.isSuccess) {
+      completeUnlock(method);
+      return result;
+    }
+
+    if (result.outcome == BiometricOutcome.failed) {
+      _handleFailedBiometricAttempt();
+    } else if (result.outcome == BiometricOutcome.cancelled) {
+      FeedbackService.selection();
+    } else {
+      FeedbackService.error(vibrate: _settings.vibrateOnError);
+    }
+
+    _biometricErrorKey = result.errorKey;
+    notifyListeners();
+    return result;
+  }
+
+  void _handleFailedBiometricAttempt() {
+    _failedAttempts += 1;
+    FeedbackService.error(vibrate: _settings.vibrateOnError);
+    if (_failedAttempts >= 3) {
+      _startLockout(30);
+      _addLog(
+        kind: SecurityLogKind.lockoutTriggered,
+        titleEn: '30s Biometric Lockout Triggered',
+        titleHi: '30 सेकंड का बायोमेट्रिक लॉकआउट सक्रिय',
+        detailEn: '3 failed biometric attempts recorded',
+        detailHi: '3 गलत बायोमेट्रिक प्रयास दर्ज किए गए',
+      );
+    } else {
+      _addLog(
+        kind: SecurityLogKind.unlockFailed,
+        titleEn: 'Failed Biometric Attempt ($_failedAttempts/3)',
+        titleHi: 'गलत बायोमेट्रिक प्रयास ($_failedAttempts/3)',
+        detailEn: 'Biometric verification did not match',
+        detailHi: 'बायोमेट्रिक पहचान मेल नहीं खाई',
+      );
+    }
+    _persist();
   }
 
   void enterPinDigit(String digit) {
     if (isLockedOut || _enteredPin.length >= 4) return;
     FeedbackService.tapLight();
     _pinErrorMessage = null;
+    _biometricErrorKey = null;
     _enteredPin += digit;
     notifyListeners();
 
     if (_enteredPin.length == 4) {
-      if (_enteredPin == _settings.pinCode) {
+      if (verifyPin(_enteredPin)) {
         completeUnlock(AuthMethodType.pin);
       } else {
         _handleFailedPinAttempt();
@@ -321,6 +453,7 @@ class SecurityController extends ChangeNotifier {
     _failedAttempts = 0;
     _enteredPin = '';
     _pinErrorMessage = null;
+    _biometricErrorKey = null;
 
     final methodLabelEn = switch (method) {
       AuthMethodType.touchId => 'Touch ID',
@@ -412,8 +545,10 @@ class SecurityController extends ChangeNotifier {
     FeedbackService.selection();
     _settings = _settings.copyWith(
       appLockEnabled: enabled,
-      touchIdEnabled: enabled ? true : _settings.touchIdEnabled,
-      pinFallbackEnabled: enabled ? true : _settings.pinFallbackEnabled,
+      pinFallbackEnabled:
+          enabled && !_settings.touchIdEnabled && !_settings.faceIdEnabled
+              ? true
+              : _settings.pinFallbackEnabled,
     );
     _addLog(
       kind: SecurityLogKind.settingsUpdated,
@@ -519,23 +654,28 @@ class SecurityController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void updatePinCode(String newPin, {bool viaRecovery = false}) {
+  Future<void> updatePinCode(String newPin, {bool viaRecovery = false}) async {
     FeedbackService.success();
     _lockoutTimer?.cancel();
     _lockoutRemaining = 0;
     _failedAttempts = 0;
     _enteredPin = '';
     _pinErrorMessage = null;
-    _settings = _settings.copyWith(pinCode: newPin, pinFallbackEnabled: true);
+    _biometricErrorKey = null;
+
+    final record = PinSecurityService.createRecord(newPin);
+    _pinRecord = record;
+    _settings = _settings.copyWith(pinIsSet: true, pinFallbackEnabled: true);
     _addLog(
       kind: SecurityLogKind.pinChanged,
       titleEn: viaRecovery ? 'PIN Reset via OTP' : 'App PIN Updated',
       titleHi: viaRecovery ? 'OTP द्वारा पिन रीसेट किया गया' : 'ऐप पिन अपडेट किया गया',
-      detailEn: 'New 4-digit security passcode saved',
-      detailHi: 'नया 4-अंकीय सुरक्षा पासकोड सहेजा गया',
+      detailEn: 'New 4-digit security passcode hashed & saved',
+      detailHi: 'नया 4-अंकीय सुरक्षा पासकोड हैश कर सहेजा गया',
     );
-    _persist();
     notifyListeners();
+    await _pinStore.write(record);
+    await _persist();
   }
 
   void clearActivityLogs() {

@@ -1,15 +1,9 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import '../../auth/sutradhaar_id_screen.dart'
-    show SutradhaarIdController, SutradhaarIdScreen;
 import '../models/settings_models.dart';
 import '../../security/security_controller.dart';
 import '../../security/screens/security_dashboard_view.dart';
 import '../../security/localization/app_strings.dart' as sec_l10n;
-import '../../security/models/security_models.dart' as sec_models;
 import '../services/feedback_service.dart';
 import '../state/settings_controller.dart';
 import '../theme/sutradhaar_theme.dart';
@@ -41,12 +35,6 @@ class CategoryMetadata {
       title: 'Appearance & Theme',
       subtitle: 'Light & dark mode, surfaces & accents',
       glyph: AppGlyph.palette,
-    ),
-    CategoryMetadata(
-      id: SettingsCategoryId.account,
-      title: 'Account & Profile',
-      subtitle: 'Personal info, workspace & password',
-      glyph: AppGlyph.user,
     ),
     CategoryMetadata(
       id: SettingsCategoryId.notifications,
@@ -143,7 +131,6 @@ class CategoryDetailBody extends StatelessWidget {
         switch (categoryId) {
           SettingsCategoryId.general => _GeneralSection(controller: controller),
           SettingsCategoryId.appearance => _AppearanceSection(controller: controller),
-          SettingsCategoryId.account => _AccountSection(controller: controller),
           SettingsCategoryId.notifications =>
             _NotificationsSection(controller: controller),
           SettingsCategoryId.privacy => _PrivacySection(controller: controller),
@@ -857,260 +844,6 @@ class _SurfacePresetChip extends StatelessWidget {
   }
 }
 
-class _AccountSection extends StatefulWidget {
-  final SettingsController controller;
-
-  const _AccountSection({required this.controller});
-
-  @override
-  State<_AccountSection> createState() => _AccountSectionState();
-}
-
-/// Profile sourced from Sutradhaar ID (`sutradhaar_id_session_v1`).
-/// No fake placeholder data; UI-only (no real auth backend).
-class _AccountSectionState extends State<_AccountSection> {
-  bool _loading = true;
-  Map<String, dynamic>? _id;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadIdProfile();
-  }
-
-  Future<void> _loadIdProfile() async {
-    try {
-      final SharedPreferences prefs = await SharedPreferences.getInstance();
-      final String? raw = prefs.getString('sutradhaar_id_session_v1');
-      if (raw != null && raw.isNotEmpty) {
-        final dynamic d = jsonDecode(raw);
-        if (d is Map<String, dynamic>) _id = d;
-      } else {
-        _id = null;
-      }
-    } catch (_) {
-      _id = null;
-    } finally {
-      if (mounted) setState(() => _loading = false);
-    }
-  }
-
-  void _openSutradhaarId(SutradhaarThemeTokens t) {
-    Navigator.of(context)
-        .push(MaterialPageRoute<void>(
-          builder: (_) => SutradhaarIdScreen(
-            controller: SutradhaarIdController(initialDarkMode: t.isDark),
-            onBack: () => Navigator.of(context).pop(),
-          ),
-        ))
-        .then((_) => _loadIdProfile());
-  }
-
-  static String _initials(String name) {
-    final List<String> parts =
-        name.trim().split(RegExp(r"\s+")).where((p) => p.isNotEmpty).toList();
-    if (parts.isEmpty) return '?';
-    if (parts.length == 1) return parts.first[0].toUpperCase();
-    return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
-  }
-
-  String _s(String key) => (_id?[key] ?? '').toString();
-
-  @override
-  Widget build(BuildContext context) {
-    final SettingsController controller = widget.controller;
-    final SutradhaarThemeTokens t = controller.tokens;
-
-    final bool signedIn = !_loading && _id != null;
-    final String name = signedIn
-        ? (_s('name').isNotEmpty ? _s('name') : _s('username'))
-        : '';
-    final String email = signedIn ? _s('email') : '';
-    final String username = signedIn ? _s('username') : '';
-    final String tier = signedIn ? _s('membershipTier') : '';
-    final String memberSince = signedIn ? _s('memberSince') : '';
-    final bool twoFactor = signedIn && _id!['twoFactor'] == true;
-    final bool biometric = signedIn && _id!['biometricEnabled'] == true;
-
-    return Column(
-      children: [
-        SettingsSectionCard(
-          sectionLabel: 'Profile Identity',
-          tokens: t,
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(15),
-              child: Row(
-                children: [
-                  Container(
-                    width: 48,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      color: t.accent,
-                      borderRadius: BorderRadius.circular(15),
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      signedIn ? _initials(name) : '?',
-                      style: TextStyle(
-                        color: t.onAccent,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 16 * t.textScaleFactor,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          _loading
-                              ? 'Loading...'
-                              : (signedIn ? name : 'Not signed in'),
-                          style: t.bodyStyle(15, weight: FontWeight.w700),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          signedIn && email.isNotEmpty ? email : 'Sutradhaar ID',
-                          style: t.bodyStyle(12,
-                              weight: FontWeight.w400, color: t.textSecondary),
-                        ),
-                        if (signedIn && tier.isNotEmpty) ...[
-                          const SizedBox(height: 2),
-                          Text(
-                            '$tier${memberSince.isNotEmpty ? ' - since $memberSince' : ''}',
-                            style: TextStyle(
-                              fontSize: 11.5 * t.textScaleFactor,
-                              fontWeight: FontWeight.w600,
-                              color: t.accent,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () => _openSutradhaarId(t),
-                    style: TextButton.styleFrom(
-                      backgroundColor: t.pillBackground,
-                      foregroundColor: t.textPrimary,
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 7),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                    child: Text(
-                      signedIn ? 'Manage' : 'Sign in',
-                      style: TextStyle(
-                        fontSize: 12 * t.textScaleFactor,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (!_loading && !signedIn)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(15, 0, 15, 12),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: () => _openSutradhaarId(t),
-                    icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
-                    label: const Text('Create account / Sign in with Sutradhaar ID'),
-                  ),
-                ),
-              ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(15, 0, 15, 12),
-              child: Text(
-                signedIn
-                    ? 'Profile is read from your Sutradhaar ID. Manage name, email, username, security (2FA ${twoFactor ? 'on' : 'off'}, biometric ${biometric ? 'on' : 'off'}, password) in Sutradhaar ID. No fake data; UI-only, no separate backend.${username.isNotEmpty ? ' @$username' : ''}'
-                    : 'No profile data. Sign in or create a Sutradhaar ID account; nothing fake is shown. UI-only, no separate backend.',
-                style: t.bodyStyle(11, weight: FontWeight.w400, color: t.textSecondary),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        SettingsSectionCard(
-          sectionLabel: 'Credentials & Session',
-          tokens: t,
-          children: [
-            InkWell(
-              onTap: () => _openSutradhaarId(t),
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: 15,
-                  vertical: t.rowVerticalPadding,
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(
-                        color: t.pillBackground,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      alignment: Alignment.center,
-                      child: AppIcon(AppGlyph.keyRound, size: 17, color: t.textSecondary),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Account & Security',
-                              style: t.bodyStyle(14, weight: FontWeight.w600)),
-                          const SizedBox(height: 2),
-                          Text('Password, 2FA, biometric in Sutradhaar ID',
-                              style: t.bodyStyle(12,
-                                  weight: FontWeight.w400, color: t.textSecondary)),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            InkWell(
-              onTap: () => _openSutradhaarId(t),
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: 15,
-                  vertical: t.rowVerticalPadding,
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(
-                        color: t.dangerSoft,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      alignment: Alignment.center,
-                      child: AppIcon(AppGlyph.logOut, size: 17, color: t.danger),
-                    ),
-                    const SizedBox(width: 12),
-                    Text(
-                      'Manage / Sign out in Sutradhaar ID',
-                      style: t.bodyStyle(14, weight: FontWeight.w600, color: t.danger),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-}
 class _NotificationsSection extends StatelessWidget {
   final SettingsController controller;
 
@@ -1361,11 +1094,26 @@ class _PrivacySectionState extends State<_PrivacySection> {
                     SwitchListTile(
                       title: const Text('App Lock'),
                       subtitle: Text(
-                        s.pinIsSet ? '4-digit PIN saved locally' : 'Set a 4-digit PIN to enable',
+                        s.pinIsSet ? 'Salted PIN & biometrics ready' : 'Set a 4-digit PIN to enable',
                       ),
                       value: s.appLockEnabled,
                       onChanged: (v) {
-                        _sec.setMasterLock(v);
+                        if (!s.pinIsSet || !v) {
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => ListenableBuilder(
+                                listenable: _sec,
+                                builder: (ctx, _) => SecurityDashboardView(
+                                  controller: _sec,
+                                  strings: sec_l10n.AppStrings(_sec.settings.language),
+                                  onBack: () => Navigator.of(ctx).pop(),
+                                ),
+                              ),
+                            ),
+                          );
+                          return;
+                        }
+                        _sec.setMasterLock(true);
                       },
                     ),
                     ListTile(
@@ -1374,9 +1122,13 @@ class _PrivacySectionState extends State<_PrivacySection> {
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute<void>(
-                          builder: (_) => SecurityDashboardView(
-                            controller: _sec,
-                            strings: const sec_l10n.AppStrings(sec_models.AppLanguage.en),
+                          builder: (_) => ListenableBuilder(
+                            listenable: _sec,
+                            builder: (ctx, _) => SecurityDashboardView(
+                              controller: _sec,
+                              strings: sec_l10n.AppStrings(_sec.settings.language),
+                              onBack: () => Navigator.of(ctx).pop(),
+                            ),
                           ),
                         ),
                       ),
@@ -1388,7 +1140,7 @@ class _PrivacySectionState extends State<_PrivacySection> {
             Padding(
               padding: const EdgeInsets.all(15),
               child: Text(
-                'App lock uses a real 4-digit PIN saved locally. Biometric toggles are UI-only (not wired to local_auth). No dummy data. Per-app lock for Calculator, Vault, Habit, etc. inside app lock settings.',
+                'App lock protects your 4-digit PIN using a salted SHA-256 hash in secure storage and supports real device biometrics (Touch ID / Face ID) via local_auth. Per-app lock for Calculator, Vault, Habit, etc. is inside app lock settings.',
                 style: t.bodyStyle(11.5, weight: FontWeight.w400, color: t.textSecondary),
               ),
             ),

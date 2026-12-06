@@ -229,7 +229,7 @@ class SecurityDashboardView extends StatelessWidget {
                   showVerifyPinSheet(
                     context: context,
                     strings: str,
-                    currentSavedPin: s.pinCode,
+                    verifyPin: controller.verifyPin,
                     onVerified: () {
                       controller.setMasterLock(false);
                     },
@@ -326,7 +326,7 @@ class SecurityDashboardView extends StatelessWidget {
                       showChangePinSheet(
                         context: context,
                         strings: str,
-                        currentSavedPin: s.pinCode,
+                        verifyPin: controller.verifyPin,
                         onPinChanged: (newPin) {
                           controller.updatePinCode(newPin);
                           ScaffoldMessenger.of(context).showSnackBar(
@@ -521,7 +521,7 @@ class SecurityDashboardView extends StatelessWidget {
                               showVerifyPinSheet(
                                 context: context,
                                 strings: str,
-                                currentSavedPin: s.pinCode,
+                                verifyPin: controller.verifyPin,
                                 title: 'Enter PIN to Unlock Tool',
                                 onVerified: () {
                                   controller.toggleSectionGuard(info.id, false);
@@ -547,20 +547,49 @@ class SecurityDashboardView extends StatelessWidget {
     );
   }
 
-  static void _handleMethodChange(
+  static Future<void> _handleMethodChange(
     BuildContext context,
     SecurityController controller,
     AppStrings str, {
     bool? touchId,
     bool? faceId,
     bool? pinFallback,
-  }) {
+  }) async {
+    if (touchId == true || faceId == true) {
+      final available = await controller.isBiometricHardwareAvailable();
+      if (!context.mounted) return;
+      if (!available) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(str.biometricNotEnrolled),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        return;
+      }
+      if (!controller.settings.pinIsSet) {
+        await showCreatePinSheet(
+          context: context,
+          strings: str,
+          onPinCreated: (newPin) {
+            controller.updatePinCode(newPin);
+            controller.setAuthMethod(
+              touchId: touchId,
+              faceId: faceId,
+              pinFallback: pinFallback,
+            );
+          },
+        );
+        return;
+      }
+    }
+
     final ok = controller.setAuthMethod(
       touchId: touchId,
       faceId: faceId,
       pinFallback: pinFallback,
     );
-    if (!ok) {
+    if (!ok && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(str.unlockPromptSubtitle),
@@ -649,6 +678,7 @@ class _SwitchTileRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListTile(
+      onTap: () => onChanged(!value),
       leading: leading,
       title: Text(
         title,

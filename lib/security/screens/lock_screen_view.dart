@@ -82,6 +82,16 @@ class _LockScreenViewState extends State<LockScreenView> {
       resolvedError = '${str.wrongPinError} • ${str.attemptsLeft(remaining)}';
     }
 
+    final biometricError = switch (c.biometricErrorKey) {
+      'biometric_failed' => str.biometricFailed,
+      'biometric_cancelled' => str.biometricCancelled,
+      'biometric_not_enrolled' => str.biometricNotEnrolled,
+      'biometric_unavailable' => str.biometricUnavailable,
+      'biometric_locked_out' => str.biometricLockedOut,
+      'biometric_error' => str.biometricError,
+      _ => null,
+    };
+
     return Container(
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -207,6 +217,7 @@ class _LockScreenViewState extends State<LockScreenView> {
                       return Expanded(
                         child: GestureDetector(
                           onTap: () {
+                            c.clearBiometricError();
                             setState(() => _selectedModeIndex = i);
                           },
                           child: AnimatedContainer(
@@ -245,19 +256,83 @@ class _LockScreenViewState extends State<LockScreenView> {
               AnimatedSwitcher(
                 duration: const Duration(milliseconds: 240),
                 child: switch (activeMethod) {
-                  AuthMethodType.touchId => TouchIdScannerWidget(
+                  AuthMethodType.touchId => Column(
                       key: const ValueKey('touch_id'),
-                      idleLabel: str.holdOrTapFinger,
-                      scanningLabel: str.scanningFinger,
-                      onAuthenticated: () =>
-                          c.completeUnlock(AuthMethodType.touchId),
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        TouchIdScannerWidget(
+                          idleLabel: str.holdOrTapFinger,
+                          scanningLabel: str.scanningFinger,
+                          errorText: biometricError,
+                          onAuthenticate: () => c.authenticateWithBiometrics(
+                            AuthMethodType.touchId,
+                            localizedReason: str.biometricReasonTouch,
+                          ),
+                        ),
+                        if (biometricError != null &&
+                            s.pinFallbackEnabled &&
+                            s.pinIsSet) ...[
+                          const SizedBox(height: 10),
+                          TextButton(
+                            onPressed: () {
+                              final pinIdx = tabs.indexWhere(
+                                (t) => t.method == AuthMethodType.pin,
+                              );
+                              if (pinIdx >= 0) {
+                                c.clearBiometricError();
+                                setState(() => _selectedModeIndex = pinIdx);
+                              }
+                            },
+                            child: Text(
+                              str.usePinButton,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: tokens.accentGold,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
-                  AuthMethodType.faceId => FaceIdScannerWidget(
+                  AuthMethodType.faceId => Column(
                       key: const ValueKey('face_id'),
-                      idleLabel: str.tapFaceScan,
-                      scanningLabel: str.scanningFace,
-                      onAuthenticated: () =>
-                          c.completeUnlock(AuthMethodType.faceId),
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        FaceIdScannerWidget(
+                          idleLabel: str.tapFaceScan,
+                          scanningLabel: str.scanningFace,
+                          errorText: biometricError,
+                          onAuthenticate: () => c.authenticateWithBiometrics(
+                            AuthMethodType.faceId,
+                            localizedReason: str.biometricReasonFace,
+                          ),
+                        ),
+                        if (biometricError != null &&
+                            s.pinFallbackEnabled &&
+                            s.pinIsSet) ...[
+                          const SizedBox(height: 10),
+                          TextButton(
+                            onPressed: () {
+                              final pinIdx = tabs.indexWhere(
+                                (t) => t.method == AuthMethodType.pin,
+                              );
+                              if (pinIdx >= 0) {
+                                c.clearBiometricError();
+                                setState(() => _selectedModeIndex = pinIdx);
+                              }
+                            },
+                            child: Text(
+                              str.usePinButton,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: tokens.accentGold,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   AuthMethodType.pin => PinKeypadWidget(
                       key: const ValueKey('pin_pad'),

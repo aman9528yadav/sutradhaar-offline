@@ -14,7 +14,6 @@ enum AppGlyph {
   x,
   sliders,
   palette,
-  user,
   bell,
   shield,
   cpu,
@@ -27,8 +26,6 @@ enum AppGlyph {
   volume,
   type,
   layoutGrid,
-  keyRound,
-  logOut,
   building,
   mail,
   atSign,
@@ -90,8 +87,6 @@ class AppIcon extends StatelessWidget {
         return LucideIcons.sliders;
       case AppGlyph.palette:
         return LucideIcons.palette;
-      case AppGlyph.user:
-        return LucideIcons.user;
       case AppGlyph.bell:
         return LucideIcons.bell;
       case AppGlyph.shield:
@@ -116,10 +111,6 @@ class AppIcon extends StatelessWidget {
         return LucideIcons.type;
       case AppGlyph.layoutGrid:
         return LucideIcons.layoutGrid;
-      case AppGlyph.keyRound:
-        return LucideIcons.keyRound;
-      case AppGlyph.logOut:
-        return LucideIcons.logOut;
       case AppGlyph.building:
         return LucideIcons.building2;
       case AppGlyph.mail:
@@ -193,8 +184,6 @@ class AppIcon extends StatelessWidget {
         return Icons.tune_rounded;
       case AppGlyph.palette:
         return Icons.palette_outlined;
-      case AppGlyph.user:
-        return Icons.person_outline_rounded;
       case AppGlyph.bell:
         return Icons.notifications_none_rounded;
       case AppGlyph.shield:
@@ -219,10 +208,6 @@ class AppIcon extends StatelessWidget {
         return Icons.text_fields_rounded;
       case AppGlyph.layoutGrid:
         return Icons.grid_view_rounded;
-      case AppGlyph.keyRound:
-        return Icons.vpn_key_outlined;
-      case AppGlyph.logOut:
-        return Icons.logout_rounded;
       case AppGlyph.building:
         return Icons.business_rounded;
       case AppGlyph.mail:

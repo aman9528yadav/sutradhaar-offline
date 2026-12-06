@@ -482,8 +482,6 @@ class _MainCategoryListView extends StatelessWidget {
       case SettingsCategoryId.appearance:
         final modeName = s.colorMode == AppColorMode.dark ? 'Dark' : 'Light';
         return '$modeName • ${SutradhaarThemeTokens.accentLabel(s.accentPreset)}';
-      case SettingsCategoryId.account:
-        return '${s.fullName} • ${s.workspace}';
       case SettingsCategoryId.notifications:
         return s.quietHoursEnabled
             ? 'Quiet ${s.formatTime(s.quietStartHour, s.quietStartMinute)}–${s.formatTime(s.quietEndHour, s.quietEndMinute)}'
@@ -552,7 +550,7 @@ class _MainCategoryListView extends StatelessWidget {
         ),
         const SizedBox(height: 18),
 
-        // 7 Category Drill-Down Cards
+        // 6 Category Drill-Down Cards
         ...CategoryMetadata.all.map((cat) {
           final badge = t.categoryColors(cat.id);
           return Padding(

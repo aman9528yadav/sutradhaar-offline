@@ -14,7 +14,6 @@ enum TextScalePreset { small, standard, large }
 enum SettingsCategoryId {
   general,
   appearance,
-  account,
   notifications,
   privacy,
   ai,
@@ -75,12 +74,6 @@ class SutradhaarSettingsState {
   final TextScalePreset textScale;
   final bool compactSpacing;
 
-  // Account & Profile
-  final String fullName;
-  final String email;
-  final String role;
-  final String workspace;
-
   // Notifications
   final bool pushNotifications;
   final bool emailDigest;
@@ -128,10 +121,6 @@ class SutradhaarSettingsState {
     this.accentPreset = AccentPreset.indigo,
     this.textScale = TextScalePreset.standard,
     this.compactSpacing = false,
-    this.fullName = '',
-    this.email = '',
-    this.role = '',
-    this.workspace = '',
     this.pushNotifications = true,
     this.emailDigest = true,
     this.mentionsReplies = true,
@@ -205,13 +194,6 @@ class SutradhaarSettingsState {
     return '$h12:$mm $period';
   }
 
-  String get initials {
-    final parts = fullName.trim().split(RegExp(r'\s+'));
-    if (parts.isEmpty || parts.first.isEmpty) return '';
-    if (parts.length == 1) return parts.first[0].toUpperCase();
-    return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
-  }
-
   SutradhaarSettingsState copyWith({
     String? language,
     String? region,
@@ -226,10 +208,6 @@ class SutradhaarSettingsState {
     AccentPreset? accentPreset,
     TextScalePreset? textScale,
     bool? compactSpacing,
-    String? fullName,
-    String? email,
-    String? role,
-    String? workspace,
     bool? pushNotifications,
     bool? emailDigest,
     bool? mentionsReplies,
@@ -270,10 +248,6 @@ class SutradhaarSettingsState {
       accentPreset: accentPreset ?? this.accentPreset,
       textScale: textScale ?? this.textScale,
       compactSpacing: compactSpacing ?? this.compactSpacing,
-      fullName: fullName ?? this.fullName,
-      email: email ?? this.email,
-      role: role ?? this.role,
-      workspace: workspace ?? this.workspace,
       pushNotifications: pushNotifications ?? this.pushNotifications,
       emailDigest: emailDigest ?? this.emailDigest,
       mentionsReplies: mentionsReplies ?? this.mentionsReplies,
@@ -316,10 +290,6 @@ class SutradhaarSettingsState {
         'accentPreset': accentPreset.name,
         'textScale': textScale.name,
         'compactSpacing': compactSpacing,
-        'fullName': fullName,
-        'email': email,
-        'role': role,
-        'workspace': workspace,
         'pushNotifications': pushNotifications,
         'emailDigest': emailDigest,
         'mentionsReplies': mentionsReplies,
@@ -380,10 +350,6 @@ class SutradhaarSettingsState {
         orElse: () => TextScalePreset.standard,
       ),
       compactSpacing: json['compactSpacing'] as bool? ?? false,
-      fullName: json['fullName'] as String? ?? '',
-      email: json['email'] as String? ?? '',
-      role: json['role'] as String? ?? '',
-      workspace: json['workspace'] as String? ?? '',
       pushNotifications: json['pushNotifications'] as bool? ?? true,
       emailDigest: json['emailDigest'] as bool? ?? true,
       mentionsReplies: json['mentionsReplies'] as bool? ?? true,

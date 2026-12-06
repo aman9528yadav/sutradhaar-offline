@@ -261,7 +261,7 @@ class SecuritySettingsState {
   final bool touchIdEnabled;
   final bool faceIdEnabled;
   final bool pinFallbackEnabled;
-  final String pinCode;
+  final bool pinIsSet;
   final int autoLockSeconds;
   final Map<GuardedSectionId, bool> sectionLocks;
   final bool maskNotifications;
@@ -276,7 +276,7 @@ class SecuritySettingsState {
     required this.touchIdEnabled,
     required this.faceIdEnabled,
     required this.pinFallbackEnabled,
-    required this.pinCode,
+    required this.pinIsSet,
     required this.autoLockSeconds,
     required this.sectionLocks,
     required this.maskNotifications,
@@ -286,8 +286,6 @@ class SecuritySettingsState {
     required this.logs,
   });
 
-  bool get pinIsSet => pinCode.length == 4;
-
   factory SecuritySettingsState.initial() {
     return const SecuritySettingsState(
       language: AppLanguage.en,
@@ -295,7 +293,7 @@ class SecuritySettingsState {
       touchIdEnabled: false,
       faceIdEnabled: false,
       pinFallbackEnabled: true,
-      pinCode: '',
+      pinIsSet: false,
       autoLockSeconds: 60,
       sectionLocks: {},
       maskNotifications: true,
@@ -312,7 +310,7 @@ class SecuritySettingsState {
     bool? touchIdEnabled,
     bool? faceIdEnabled,
     bool? pinFallbackEnabled,
-    String? pinCode,
+    bool? pinIsSet,
     int? autoLockSeconds,
     Map<GuardedSectionId, bool>? sectionLocks,
     bool? maskNotifications,
@@ -327,7 +325,7 @@ class SecuritySettingsState {
       touchIdEnabled: touchIdEnabled ?? this.touchIdEnabled,
       faceIdEnabled: faceIdEnabled ?? this.faceIdEnabled,
       pinFallbackEnabled: pinFallbackEnabled ?? this.pinFallbackEnabled,
-      pinCode: pinCode ?? this.pinCode,
+      pinIsSet: pinIsSet ?? this.pinIsSet,
       autoLockSeconds: autoLockSeconds ?? this.autoLockSeconds,
       sectionLocks: sectionLocks ?? this.sectionLocks,
       maskNotifications: maskNotifications ?? this.maskNotifications,
@@ -345,7 +343,7 @@ class SecuritySettingsState {
       'touchIdEnabled': touchIdEnabled,
       'faceIdEnabled': faceIdEnabled,
       'pinFallbackEnabled': pinFallbackEnabled,
-      'pinCode': pinCode,
+      'pinIsSet': pinIsSet,
       'autoLockSeconds': autoLockSeconds,
       'sectionLocks': sectionLocks.map((k, v) => MapEntry(k.name, v)),
       'maskNotifications': maskNotifications,
@@ -355,6 +353,17 @@ class SecuritySettingsState {
       'logs': logs.map((e) => e.toJson()).toList(),
     };
     return jsonEncode(map);
+  }
+
+  static String? extractLegacyPin(String raw) {
+    try {
+      final map = jsonDecode(raw) as Map<String, dynamic>;
+      final legacy = map['pinCode'] as String?;
+      if (legacy != null && legacy.length == 4) {
+        return legacy;
+      }
+    } catch (_) {}
+    return null;
   }
 
   factory SecuritySettingsState.decode(String raw) {
@@ -369,6 +378,7 @@ class SecuritySettingsState {
         .whereType<Map<String, dynamic>>()
         .map(SecurityLogEntry.fromJson)
         .toList();
+    final legacyPin = (map['pinCode'] as String?) ?? '';
 
     return SecuritySettingsState(
       language: map['language'] == 'hi' ? AppLanguage.hi : AppLanguage.en,
@@ -376,7 +386,7 @@ class SecuritySettingsState {
       touchIdEnabled: map['touchIdEnabled'] == true,
       faceIdEnabled: map['faceIdEnabled'] == true,
       pinFallbackEnabled: map['pinFallbackEnabled'] != false,
-      pinCode: (map['pinCode'] as String?) ?? '',
+      pinIsSet: map['pinIsSet'] == true || legacyPin.length == 4,
       autoLockSeconds: map['autoLockSeconds'] as int? ?? 60,
       sectionLocks: parsedSections,
       maskNotifications: map['maskNotifications'] as bool? ?? true,

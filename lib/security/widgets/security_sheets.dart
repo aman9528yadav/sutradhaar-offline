@@ -8,7 +8,7 @@ import 'safe_lucide_icon.dart';
 Future<void> showChangePinSheet({
   required BuildContext context,
   required AppStrings strings,
-  required String currentSavedPin,
+  required bool Function(String pin) verifyPin,
   required ValueChanged<String> onPinChanged,
 }) {
   final tokens = SutradhaarTheme.of(context);
@@ -21,7 +21,7 @@ Future<void> showChangePinSheet({
     ),
     builder: (ctx) => _ChangePinSheetContent(
       strings: strings,
-      currentSavedPin: currentSavedPin,
+      verifyPin: verifyPin,
       onPinChanged: onPinChanged,
     ),
   );
@@ -29,12 +29,12 @@ Future<void> showChangePinSheet({
 
 class _ChangePinSheetContent extends StatefulWidget {
   final AppStrings strings;
-  final String currentSavedPin;
+  final bool Function(String pin) verifyPin;
   final ValueChanged<String> onPinChanged;
 
   const _ChangePinSheetContent({
     required this.strings,
-    required this.currentSavedPin,
+    required this.verifyPin,
     required this.onPinChanged,
   });
 
@@ -73,7 +73,7 @@ class _ChangePinSheetContentState extends State<_ChangePinSheetContent> {
   void _evaluateStep() {
     if (!mounted) return;
     if (_step == 0) {
-      if (_buffer == widget.currentSavedPin) {
+      if (widget.verifyPin(_buffer)) {
         FeedbackService.selection();
         setState(() {
           _step = 1;
@@ -88,7 +88,7 @@ class _ChangePinSheetContentState extends State<_ChangePinSheetContent> {
         });
       }
     } else if (_step == 1) {
-      if (_buffer == widget.currentSavedPin) {
+      if (widget.verifyPin(_buffer)) {
         FeedbackService.error();
         setState(() {
           _buffer = '';
@@ -731,7 +731,7 @@ class _CreatePinSheetContentState extends State<_CreatePinSheetContent> {
 Future<void> showVerifyPinSheet({
   required BuildContext context,
   required AppStrings strings,
-  required String currentSavedPin,
+  required bool Function(String pin) verifyPin,
   required VoidCallback onVerified,
   String title = 'Enter PIN to Disable Lock',
 }) {
@@ -745,7 +745,7 @@ Future<void> showVerifyPinSheet({
     ),
     builder: (ctx) => _VerifyPinSheetContent(
       strings: strings,
-      currentSavedPin: currentSavedPin,
+      verifyPin: verifyPin,
       onVerified: onVerified,
       title: title,
     ),
@@ -754,13 +754,13 @@ Future<void> showVerifyPinSheet({
 
 class _VerifyPinSheetContent extends StatefulWidget {
   final AppStrings strings;
-  final String currentSavedPin;
+  final bool Function(String pin) verifyPin;
   final VoidCallback onVerified;
   final String title;
 
   const _VerifyPinSheetContent({
     required this.strings,
-    required this.currentSavedPin,
+    required this.verifyPin,
     required this.onVerified,
     required this.title,
   });
@@ -797,7 +797,7 @@ class _VerifyPinSheetContentState extends State<_VerifyPinSheetContent> {
 
   void _evaluatePin() {
     if (!mounted) return;
-    if (_buffer == widget.currentSavedPin) {
+    if (widget.verifyPin(_buffer)) {
       FeedbackService.success();
       widget.onVerified();
       Navigator.of(context).pop();
