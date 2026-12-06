@@ -169,6 +169,8 @@ class _SutradhaarSettingsShellState extends State<SutradhaarSettingsShell> {
     required bool isFramed,
   }) {
     final bool isSubScreen = _activeSubCategory != null;
+    // Security & Privacy: hide header + theme toggle.
+    final bool hideChrome = _activeSubCategory == SettingsCategoryId.privacy;
     final CategoryMetadata? activeMeta =
         isSubScreen ? CategoryMetadata.byId(_activeSubCategory!) : null;
     final CategoryBadgeColors? activeBadge =
@@ -184,6 +186,7 @@ class _SutradhaarSettingsShellState extends State<SutradhaarSettingsShell> {
             if (isFramed) _StatusBarRow(state: state, tokens: tokens),
 
             // Top Navigation Header (No bottom nav bar anywhere)
+            if (!hideChrome)
             Container(
               padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
               decoration: BoxDecoration(
@@ -277,7 +280,7 @@ class _SutradhaarSettingsShellState extends State<SutradhaarSettingsShell> {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      _HeaderIconButton(
+                      if (!hideChrome) _HeaderIconButton(
                         glyph: state.colorMode == AppColorMode.dark
                             ? AppGlyph.sun
                             : AppGlyph.moon,

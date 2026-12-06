@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../localization/app_strings.dart';
 import '../models/security_models.dart';
+import '../../dashboard/sutradhaar_part1.dart' show SutradhaarGlyph, kAllSutradhaarTools;
 import '../state/security_controller.dart';
 import '../theme/sutradhaar_theme.dart';
 import '../widgets/safe_lucide_icon.dart';
@@ -397,6 +398,7 @@ class SecurityDashboardView extends StatelessWidget {
                     GuardedSectionIdFallbackType.documents,
                   GuardedSectionId.payments =>
                     GuardedSectionIdFallbackType.payments,
+                  _ => GuardedSectionIdFallbackType.app,
                 };
 
                 return Column(
@@ -467,148 +469,6 @@ class SecurityDashboardView extends StatelessWidget {
                 );
               }),
             ),
-          ),
-
-          const SizedBox(height: 18),
-          _SectionHeader(title: str.stealthHeader, tokens: tokens),
-          const SizedBox(height: 8),
-
-          Container(
-            decoration: BoxDecoration(
-              color: tokens.surfaceCard,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: tokens.borderSubtle),
-            ),
-            child: Column(
-              children: [
-                _SwitchTileRow(
-                  tokens: tokens,
-                  leading: AppIcons.bellOff(tokens.accentSaffron, size: 18),
-                  title: str.maskNotifTitle,
-                  subtitle: str.maskNotifSub,
-                  value: s.maskNotifications,
-                  onChanged: (v) =>
-                      controller.updateStealthSettings(maskNotifications: v),
-                ),
-                Divider(height: 1, color: tokens.borderSubtle),
-                _SwitchTileRow(
-                  tokens: tokens,
-                  leading: AppIcons.eyeOff(tokens.accentSaffron, size: 18),
-                  title: str.blurRecentTitle,
-                  subtitle: str.blurRecentSub,
-                  value: s.blurRecentApps,
-                  onChanged: (v) =>
-                      controller.updateStealthSettings(blurRecentApps: v),
-                ),
-                Divider(height: 1, color: tokens.borderSubtle),
-                _SwitchTileRow(
-                  tokens: tokens,
-                  leading: AppIcons.vibrate(tokens.accentSaffron, size: 18),
-                  title: str.vibrateErrorTitle,
-                  subtitle: str.vibrateErrorSub,
-                  value: s.vibrateOnError,
-                  onChanged: (v) =>
-                      controller.updateStealthSettings(vibrateOnError: v),
-                ),
-                Divider(height: 1, color: tokens.borderSubtle),
-                _SwitchTileRow(
-                  tokens: tokens,
-                  leading: AppIcons.camera(tokens.accentSaffron, size: 18),
-                  title: str.intruderTitle,
-                  subtitle: str.intruderSub,
-                  value: s.intruderSelfieAlert,
-                  onChanged: (v) =>
-                      controller.updateStealthSettings(intruderSelfieAlert: v),
-                ),
-              ],
-            ),
-          ),
-
-          const SizedBox(height: 18),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              _SectionHeader(title: str.activityLogHeader, tokens: tokens),
-              if (s.logs.isNotEmpty)
-                TextButton.icon(
-                  onPressed: controller.clearActivityLogs,
-                  icon: AppIcons.trash(tokens.textMuted, size: 14),
-                  label: Text(
-                    str.clearLogs,
-                    style: TextStyle(fontSize: 12, color: tokens.textMuted),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 6),
-
-          Container(
-            decoration: BoxDecoration(
-              color: tokens.surfaceCard,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: tokens.borderSubtle),
-            ),
-            child: s.logs.isEmpty
-                ? Padding(
-                    padding: const EdgeInsets.all(18),
-                    child: Center(
-                      child: Text(
-                        '—',
-                        style: TextStyle(color: tokens.textMuted),
-                      ),
-                    ),
-                  )
-                : Column(
-                    children: List.generate(s.logs.length, (i) {
-                      final entry = s.logs[i];
-                      final isAlert =
-                          entry.kind == SecurityLogKind.intruderAlert ||
-                              entry.kind == SecurityLogKind.lockoutTriggered ||
-                              entry.kind == SecurityLogKind.unlockFailed;
-                      final hh =
-                          entry.timestamp.hour.toString().padLeft(2, '0');
-                      final mm =
-                          entry.timestamp.minute.toString().padLeft(2, '0');
-
-                      return Column(
-                        children: [
-                          if (i > 0)
-                            Divider(height: 1, color: tokens.borderSubtle),
-                          ListTile(
-                            dense: true,
-                            leading: AppIcons.history(
-                              isAlert ? tokens.danger : tokens.accentGold,
-                              size: 16,
-                            ),
-                            title: Text(
-                              entry.title(s.language),
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                                color: isAlert
-                                    ? tokens.danger
-                                    : tokens.textPrimary,
-                              ),
-                            ),
-                            subtitle: Text(
-                              entry.detail(s.language),
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                color: tokens.textMuted,
-                              ),
-                            ),
-                            trailing: Text(
-                              '$hh:$mm',
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: tokens.textMuted,
-                              ),
-                            ),
-                          ),
-                        ],
-                      );
-                    }),
-                  ),
           ),
         ],
       ),

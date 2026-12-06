@@ -3,6 +3,8 @@ import 'dart:convert';
 enum AppLanguage { en, hi }
 
 enum GuardedSectionId {
+  app,
+  calculator, calendar, converter, budget, timer, stopwatch, khata, vault, emi, discount, split, warranty, mandi, qr, datecalc, history, notes, habits,
   membership,
   parivaarVault,
   documents,

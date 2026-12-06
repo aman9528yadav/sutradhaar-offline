@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 import '../models/warranty_models.dart';
 
 class VaultStorageService {
@@ -7,8 +7,8 @@ class VaultStorageService {
 
   Future<List<WarrantyItem>> loadWarranties() async {
     try {
-      final SharedPreferences prefs = await SharedPreferences.getInstance();
-      final String? saved = prefs.getString(kStorageKey);
+      final box = Hive.box('warranty_vault_box');
+      final String? saved = box.get(kStorageKey) as String?;
       if (saved != null && saved.isNotEmpty) {
         final dynamic decoded = jsonDecode(saved);
         if (decoded is List && decoded.isNotEmpty) {
@@ -24,17 +24,17 @@ class VaultStorageService {
 
   Future<void> saveWarranties(List<WarrantyItem> items) async {
     try {
-      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final box = Hive.box('warranty_vault_box');
       final String encoded =
           jsonEncode(items.map((WarrantyItem e) => e.toJson()).toList());
-      await prefs.setString(kStorageKey, encoded);
+      await box.put(kStorageKey, encoded);
     } catch (_) {}
   }
 
   Future<VaultPrefs> loadPrefs() async {
     try {
-      final SharedPreferences prefs = await SharedPreferences.getInstance();
-      final String? saved = prefs.getString(kPrefsStorageKey);
+      final box = Hive.box('warranty_vault_box');
+      final String? saved = box.get(kPrefsStorageKey) as String?;
       if (saved != null && saved.isNotEmpty) {
         final dynamic decoded = jsonDecode(saved);
         if (decoded is Map<String, dynamic>) {
@@ -47,8 +47,8 @@ class VaultStorageService {
 
   Future<void> savePrefs(VaultPrefs prefsModel) async {
     try {
-      final SharedPreferences prefs = await SharedPreferences.getInstance();
-      await prefs.setString(kPrefsStorageKey, jsonEncode(prefsModel.toJson()));
+      final box = Hive.box('warranty_vault_box');
+      await box.put(kPrefsStorageKey, jsonEncode(prefsModel.toJson()));
     } catch (_) {}
   }
 }

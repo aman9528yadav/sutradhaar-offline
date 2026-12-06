@@ -203,11 +203,19 @@ class AppIcons {
           size: size,
           color: color,
         );
+      case GuardedSectionIdFallbackType.app:
+        return SafeLucideIcon(
+          icon: LucideIcons.shield,
+          fallback: Icons.security_rounded,
+          size: size,
+          color: color,
+        );
     }
   }
 }
 
 enum GuardedSectionIdFallbackType {
+  app,
   membership,
   parivaarVault,
   documents,

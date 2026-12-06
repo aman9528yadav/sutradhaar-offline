@@ -24,6 +24,7 @@ class SutradhaarMembershipPage extends StatefulWidget {
 class _SutradhaarMembershipPageState extends State<SutradhaarMembershipPage> {
   final TextEditingController _inlineCodeCtrl = TextEditingController();
   bool _matrixExpanded = false;
+  double? _dragStartDx;
 
   @override
   void dispose() {
@@ -104,14 +105,29 @@ class _SutradhaarMembershipPageState extends State<SutradhaarMembershipPage> {
       animation: widget.controller,
       builder: (context, _) {
         final c = widget.controller;
-        final s = c.strings;
 
         return Scaffold(
           backgroundColor: t.bgPrimary,
           body: SafeArea(
-            child: CustomScrollView(
-              physics: const BouncingScrollPhysics(),
-              slivers: [
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onHorizontalDragStart: (details) {
+                _dragStartDx = details.localPosition.dx;
+              },
+              onHorizontalDragEnd: (details) {
+                final canPop = Navigator.of(context).canPop();
+                if (!canPop) return;
+                final startedFromLeft = (_dragStartDx ?? 0) < 44;
+                final swipedRight = details.velocity.pixelsPerSecond.dx > 400;
+                if (startedFromLeft && swipedRight) {
+                  FeedbackService.selection();
+                  Navigator.of(context).pop();
+                }
+                _dragStartDx = null;
+              },
+              child: CustomScrollView(
+                physics: const BouncingScrollPhysics(),
+                slivers: [
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 36),
                   sliver: SliverList(
@@ -146,15 +162,41 @@ class _SutradhaarMembershipPageState extends State<SutradhaarMembershipPage> {
               ],
             ),
           ),
-        );
+        ));
       },
     );
   }
 
   Widget _buildTopHeader(SutradhaarTokens t, MembershipController c) {
     final s = c.strings;
+    final canPop = Navigator.of(context).canPop();
     return Row(
       children: [
+        if (canPop) ...[
+          InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () {
+              FeedbackService.selection();
+              Navigator.of(context).pop();
+            },
+            child: Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: t.surfaceCard,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: t.borderSubtle),
+              ),
+              alignment: Alignment.center,
+              child: SutradhaarIcon(
+                SutradhaarGlyph.close,
+                size: 16,
+                color: t.textPrimary,
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+        ],
         Container(
           width: 42,
           height: 42,

@@ -182,6 +182,16 @@ const List<SutradhaarToolItem> kAllSutradhaarTools = [
     glyphKey: 'qr',
   ),
   SutradhaarToolItem(
+    id: 'flashlight',
+    name: 'Flashlight',
+    category: ToolCategory.utilities,
+    componentName: 'FlashlightTool',
+    gradientColors: [Color(0xFFFBBF24), Color(0xFFD97706)],
+    lucideIcon: LucideIcons.flashlight,
+    fallbackIcon: Icons.flashlight_on_rounded,
+    glyphKey: 'flashlight',
+  ),
+  SutradhaarToolItem(
     id: 'datecalc',
     name: 'Date Calc',
     category: ToolCategory.productivity,
@@ -232,6 +242,7 @@ const List<String> kDefaultPinnedToolIds = [
   'qr',
   'timer',
   'mandi',
+  'flashlight',
 ];
 
 class HabitItem {

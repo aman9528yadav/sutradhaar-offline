@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 import '../../notifications/app_notification_hub.dart';
 import '../models/note_models.dart';
 import '../services/feedback_service.dart';
@@ -80,14 +80,14 @@ class NotesController extends ChangeNotifier {
 
   Future<void> init() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      _darkMode = prefs.getBool(_storageKeyDark) ?? false;
-      _palette = AppPalette.fromName(prefs.getString(_storageKeyPalette));
-      final savedPin = prefs.getString(_storageKeyPin);
+      final box = Hive.box('notes_box');
+      _darkMode = box.get(_storageKeyDark) ?? false;
+      _palette = AppPalette.fromName(box.get(_storageKeyPalette));
+      final savedPin = box.get(_storageKeyPin) as String?;
       if (savedPin != null && savedPin.length == 4) {
         _vaultPin = savedPin;
       }
-      final rawNotes = prefs.getString(_storageKeyNotes);
+      final rawNotes = box.get(_storageKeyNotes) as String?;
       if (rawNotes != null && rawNotes.isNotEmpty) {
         final decoded = jsonDecode(rawNotes);
         if (decoded is List && decoded.isNotEmpty) {
@@ -103,11 +103,11 @@ class NotesController extends ChangeNotifier {
 
   Future<void> _persist() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool(_storageKeyDark, _darkMode);
-      await prefs.setString(_storageKeyPalette, _palette.name);
-      await prefs.setString(_storageKeyPin, _vaultPin);
-      await prefs.setString(
+      final box = Hive.box('notes_box');
+      await box.put(_storageKeyDark, _darkMode);
+      await box.put(_storageKeyPalette, _palette.name);
+      await box.put(_storageKeyPin, _vaultPin);
+      await box.put(
         _storageKeyNotes,
         jsonEncode(_notes.map((n) => n.toJson()).toList()),
       );

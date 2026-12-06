@@ -27,6 +27,7 @@ import 'membership/state/membership_controller.dart' show MembershipController;
 import 'pocket_calc/models/calc_models.dart' show CalcTab;
 import 'pocket_calc/pocket_calc_entry.dart' show PocketCalcScreen;
 import 'qr_suite/main.dart' show QrSuiteScreen;
+import 'flashlight/flashlight_screen.dart' show FlashlightScreen;
 import 'security/app_lock_guard.dart';
 import 'security/security_controller.dart';
 import 'security/security_models.dart';
@@ -154,6 +155,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
         _openWidget(MandiScreen(darkMode: dark));
       case 'qr':
         _openWidget(QrSuiteScreen(darkMode: dark));
+      case 'flashlight':
+        _openWidget(FlashlightScreen(darkMode: dark));
       case 'datecalc':
         _openWidget(DateCalcScreen(darkMode: dark));
       case 'history':

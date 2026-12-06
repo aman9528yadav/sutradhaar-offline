@@ -287,6 +287,40 @@ class _ToolStrokeGlyphPainter extends CustomPainter {
         canvas.drawLine(Offset(x(0.50), y(0.52)), Offset(x(0.62), y(0.58)), paint);
         break;
 
+      case 'flashlight':
+        final body = RRect.fromRectAndRadius(
+          Rect.fromLTWH(x(0.34), y(0.44), x(0.32), y(0.40)),
+          Radius.circular(x(0.16)),
+        );
+        canvas.drawRRect(body, paint);
+        canvas.drawRect(
+          Rect.fromLTWH(x(0.41), y(0.38), x(0.18), y(0.06)),
+          paint,
+        );
+        canvas.drawCircle(Offset(x(0.50), y(0.26)), x(0.10), paint);
+        canvas.drawLine(Offset(x(0.50), y(0.16)), Offset(x(0.50), y(0.06)), paint);
+        canvas.drawLine(
+          Offset(x(0.40), y(0.12)),
+          Offset(x(0.30), y(0.02)),
+          paint,
+        );
+        canvas.drawLine(
+          Offset(x(0.60), y(0.12)),
+          Offset(x(0.70), y(0.02)),
+          paint,
+        );
+        canvas.drawLine(
+          Offset(x(0.34), y(0.16)),
+          Offset(x(0.22), y(0.08)),
+          paint,
+        );
+        canvas.drawLine(
+          Offset(x(0.66), y(0.16)),
+          Offset(x(0.78), y(0.08)),
+          paint,
+        );
+        break;
+
       case 'copilot':
       default:
         canvas.drawRRect(
