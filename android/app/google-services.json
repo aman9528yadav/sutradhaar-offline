@@ -1,0 +1,121 @@
+{
+  "project_info": {
+    "project_number": "234614367674",
+    "project_id": "sutradhaar-offline",
+    "storage_bucket": "sutradhaar-offline.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:234614367674:android:63ca91297b7c4a9df4a983",
+        "android_client_info": {
+          "package_name": "com.amanyadav.sutradhaar"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "234614367674-562g3med5pqqhrs8j2n3vvsbnpm50gpb.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.amanyadav.sutradhaar",
+            "certificate_hash": "37806f882b8aa736f34a6f0e301c5131cb2fd71d"
+          }
+        },
+        {
+          "client_id": "234614367674-4ir5h4v241f7kmqlikkri786o4k06kft.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBszp6bXYps5CclfnWjyxfnKBKdtt066W4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "234614367674-4ir5h4v241f7kmqlikkri786o4k06kft.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:234614367674:android:6d1e0438977a7f4bf4a983",
+        "android_client_info": {
+          "package_name": "com.example.sutradhaar"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "234614367674-3o6rd826tl1hs47v7i654m5732urh7rb.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.sutradhaar",
+            "certificate_hash": "8b80d95869d6708bb907df8dde5e8c29aa75a952"
+          }
+        },
+        {
+          "client_id": "234614367674-4ir5h4v241f7kmqlikkri786o4k06kft.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBszp6bXYps5CclfnWjyxfnKBKdtt066W4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "234614367674-4ir5h4v241f7kmqlikkri786o4k06kft.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:234614367674:android:04c69ce2f91853d8f4a983",
+        "android_client_info": {
+          "package_name": "com.sutradhaar.admin"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "234614367674-ddn7l80hkr8869nom2mjh38erbeclrbj.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.sutradhaar.admin",
+            "certificate_hash": "8b80d95869d6708bb907df8dde5e8c29aa75a952"
+          }
+        },
+        {
+          "client_id": "234614367674-4ir5h4v241f7kmqlikkri786o4k06kft.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBszp6bXYps5CclfnWjyxfnKBKdtt066W4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "234614367674-4ir5h4v241f7kmqlikkri786o4k06kft.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

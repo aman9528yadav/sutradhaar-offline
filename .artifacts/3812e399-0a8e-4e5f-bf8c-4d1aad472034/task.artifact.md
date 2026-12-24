@@ -1,0 +1,4 @@
+- `[x]` Draft implementation plan and get user approval
+- `[x]` Update transaction title and subcategory display formatting in `arthaflow_screen.dart`
+- `[x]` Clean up calculator export note formatting in `calculator_controller.dart` and `sutradhaar_global_sync_engine.dart`
+- `[x]` Verify build integrity and code analysis
