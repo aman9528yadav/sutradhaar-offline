@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:hive_flutter/hive_flutter.dart';
+import '../../dashboard/models/dashboard_models.dart';
 import '../../dashboard/state/sutradhaar_controller.dart';
 import '../models/settings_models.dart';
 import '../../security/security_controller.dart';
@@ -269,17 +270,108 @@ class _GeneralSection extends StatelessWidget {
           sectionLabel: 'Workspace & Interaction',
           tokens: t,
           children: [
-            SettingSegmentedRow(
-              glyph: AppGlyph.compass,
-              title: 'Default Startup Screen',
-              subtitle: 'Screen shown when launching Sutradhaar',
-              options: const ['Hub', 'Workspace', 'Last Open'],
-              selected: s.startupScreen,
-              onSelected: (val) => controller.updateState(
-                s.copyWith(startupScreen: val),
-                toastText: 'Startup screen set to $val',
-              ),
-              tokens: t,
+            Builder(
+              builder: (context) {
+                final availableTools = kAllSutradhaarTools
+                    .where((tool) => !tool.isComingSoon)
+                    .toList();
+                final validIds = <String>{
+                  'dashboard',
+                  ...availableTools.map((tool) => tool.id),
+                };
+                final selectedId = validIds.contains(s.startupScreen)
+                    ? s.startupScreen
+                    : 'dashboard';
+                return Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: 15,
+                    vertical: t.rowVerticalPadding,
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: t.pillBackground,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        alignment: Alignment.center,
+                        child: AppIcon(
+                          AppGlyph.compass,
+                          size: 17,
+                          color: t.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Default Startup Screen',
+                              style: t.bodyStyle(14, weight: FontWeight.w600),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Open this app by default on launch',
+                              style: t.bodyStyle(
+                                12,
+                                weight: FontWeight.w400,
+                                color: t.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        decoration: BoxDecoration(
+                          color: t.accentSoft,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: DropdownButtonHideUnderline(
+                          child: DropdownButton<String>(
+                            value: selectedId,
+                            dropdownColor: t.cardBackground,
+                            iconEnabledColor: t.accent,
+                            isDense: true,
+                            style: TextStyle(
+                              fontSize: 12.5 * t.textScaleFactor,
+                              fontWeight: FontWeight.w600,
+                              color: t.accent,
+                            ),
+                            items: [
+                              const DropdownMenuItem<String>(
+                                value: 'dashboard',
+                                child: Text('Dashboard'),
+                              ),
+                              for (final tool in availableTools)
+                                DropdownMenuItem<String>(
+                                  value: tool.id,
+                                  child: Text(tool.name),
+                                ),
+                            ],
+                            onChanged: (val) {
+                              if (val == null) return;
+                              final label = val == 'dashboard'
+                                  ? 'Dashboard'
+                                  : availableTools
+                                      .firstWhere((e) => e.id == val)
+                                      .name;
+                              controller.updateState(
+                                s.copyWith(startupScreen: val),
+                                toastText: 'Startup screen set to $label',
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
             ),
             SettingToggleRow(
               glyph: AppGlyph.save,

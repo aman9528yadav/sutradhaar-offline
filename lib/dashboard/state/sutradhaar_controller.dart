@@ -935,15 +935,26 @@ class SutradhaarController extends ChangeNotifier with WidgetsBindingObserver {
     } catch (_) {}
   }
 
+  int _compareComingSoonThenName(SutradhaarToolItem a, SutradhaarToolItem b) {
+    if (a.isComingSoon != b.isComingSoon) return a.isComingSoon ? 1 : -1;
+    return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+  }
+
   List<SutradhaarToolItem> get toolsAlphabetical {
     final list = List<SutradhaarToolItem>.from(visibleTools);
-    list.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    list.sort(_compareComingSoonThenName);
     return list;
   }
 
   List<SutradhaarToolItem> get toolsMostUsed {
     final list = List<SutradhaarToolItem>.from(visibleTools);
-    list.sort((a, b) => (_toolUsageCounts[b.id] ?? 0).compareTo(_toolUsageCounts[a.id] ?? 0));
+    list.sort((a, b) {
+      if (a.isComingSoon != b.isComingSoon) return a.isComingSoon ? 1 : -1;
+      final byUsage = (_toolUsageCounts[b.id] ?? 0)
+          .compareTo(_toolUsageCounts[a.id] ?? 0);
+      if (byUsage != 0) return byUsage;
+      return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+    });
     return list;
   }
 
@@ -951,6 +962,9 @@ class SutradhaarController extends ChangeNotifier with WidgetsBindingObserver {
     final Map<ToolCategory, List<SutradhaarToolItem>> map = {};
     for (final t in visibleTools) {
       map.putIfAbsent(t.category, () => []).add(t);
+    }
+    for (final tools in map.values) {
+      tools.sort(_compareComingSoonThenName);
     }
     return map;
   }

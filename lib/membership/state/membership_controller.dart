@@ -28,6 +28,8 @@ class MembershipController extends ChangeNotifier {
   PlanTierId _activeTier = PlanTierId.starter;
   bool _isPaused = false;
   bool _isTrialing = false;
+  DateTime? _trialEndsAt;
+  final Set<String> _claimedTrialEmails = <String>{};
   String _validUntilLabel = 'Free Forever';
   String _paymentMandateLabel = 'None';
   String? _activeVoucherCode;
@@ -54,6 +56,25 @@ class MembershipController extends ChangeNotifier {
   bool get hasPaidMembership => _activeTier != PlanTierId.starter;
   bool get isPaused => _isPaused;
   bool get isTrialing => _isTrialing;
+  DateTime? get trialEndsAt => _trialEndsAt;
+
+  String get _currentEmailKey =>
+      (currentFirebaseUser?.email ?? 'guest_local').trim().toLowerCase();
+
+  bool get hasClaimedTrial => _claimedTrialEmails.contains(_currentEmailKey);
+
+  bool get canClaimFreeTrial =>
+      !hasClaimedTrial && _selectedCycle != BillingCycle.lifetime;
+
+  bool get isOnActiveTrial =>
+      _isTrialing && _trialEndsAt != null && DateTime.now().isBefore(_trialEndsAt!);
+
+  int get trialDaysRemaining {
+    if (!isOnActiveTrial) return 0;
+    final hours = _trialEndsAt!.difference(DateTime.now()).inHours;
+    return (hours / 24).ceil().clamp(1, 7);
+  }
+
   String get validUntilLabel => _validUntilLabel;
   String get paymentMandateLabel => _paymentMandateLabel;
   String? get activeVoucherCode => _activeVoucherCode;
@@ -241,6 +262,13 @@ class MembershipController extends ChangeNotifier {
       _activeTier = PlanTierId.values[tierIdx];
       _isPaused = map['isPaused'] as bool? ?? false;
       _isTrialing = map['isTrialing'] as bool? ?? false;
+      final trialEndRaw = map['trialEndsAt'] as String?;
+      _trialEndsAt = trialEndRaw != null ? DateTime.tryParse(trialEndRaw) : null;
+      if (map['claimedTrialEmails'] is List) {
+        _claimedTrialEmails
+          ..clear()
+          ..addAll((map['claimedTrialEmails'] as List).map((e) => e.toString().trim().toLowerCase()));
+      }
       _validUntilLabel = map['validUntilLabel'] as String? ?? 'Free Forever';
       _paymentMandateLabel = map['paymentMandateLabel'] as String? ?? 'None';
       _activeVoucherCode = map['activeVoucherCode'] as String?;
@@ -266,6 +294,10 @@ class MembershipController extends ChangeNotifier {
             .map((e) => GstInvoice.fromJson(e as Map<String, dynamic>))
             .toList();
       }
+      if (hasClaimedTrial) {
+        _freeTrialEnabled = false;
+      }
+      _expireTrialIfNeeded();
       notifyListeners();
     } catch (_) {
       // Fallback cleanly to defaults if storage is corrupted.
@@ -283,6 +315,8 @@ class MembershipController extends ChangeNotifier {
         'activeTier': _activeTier.index,
         'isPaused': _isPaused,
         'isTrialing': _isTrialing,
+        'trialEndsAt': _trialEndsAt?.toIso8601String(),
+        'claimedTrialEmails': _claimedTrialEmails.toList(),
         'validUntilLabel': _validUntilLabel,
         'paymentMandateLabel': _paymentMandateLabel,
         'activeVoucherCode': _activeVoucherCode,
@@ -339,10 +373,45 @@ class MembershipController extends ChangeNotifier {
   }
 
   void setFreeTrialEnabled(bool enabled) {
-    if (_selectedCycle == BillingCycle.lifetime) return;
+    if (_selectedCycle == BillingCycle.lifetime || hasClaimedTrial) return;
     _freeTrialEnabled = enabled;
     notifyListeners();
     _saveToStorage();
+  }
+
+  void _expireTrialIfNeeded() {
+    if (!_isTrialing || _trialEndsAt == null) return;
+    if (DateTime.now().isBefore(_trialEndsAt!)) return;
+    _activeTier = PlanTierId.starter;
+    _isTrialing = false;
+    _trialEndsAt = null;
+    _validUntilLabel = 'Free Forever';
+    _paymentMandateLabel = 'None';
+    _saveToStorage();
+    _syncTrialStateToFirestore(tier: 'starter', trialClaimed: true, trialEndsAt: null);
+  }
+
+  void _syncTrialStateToFirestore({
+    String? tier,
+    required bool trialClaimed,
+    DateTime? trialEndsAt,
+  }) {
+    try {
+      if (Firebase.apps.isEmpty) return;
+      final uid = FirebaseAuth.instance.currentUser?.uid;
+      if (uid == null || uid.isEmpty) return;
+      final payload = <String, dynamic>{
+        'trialClaimed': trialClaimed,
+        'updatedAt': DateTime.now().toIso8601String(),
+        if (tier != null) 'tier': tier,
+        if (trialEndsAt != null) 'trialEndsAt': trialEndsAt.toIso8601String(),
+        if (trialEndsAt == null) 'trialEndsAt': null,
+      };
+      FirebaseFirestore.instance.collection('users').doc(uid).set(
+            payload,
+            SetOptions(merge: true),
+          );
+    } catch (_) {}
   }
 
   void selectPlanForCheckout(PlanTierId id) {
@@ -391,7 +460,7 @@ class MembershipController extends ChangeNotifier {
 
   int computePayableAmount(PlanTier plan) {
     if (plan.id == PlanTierId.starter) return 0;
-    if (_freeTrialEnabled && _selectedCycle != BillingCycle.lifetime) {
+    if (_freeTrialEnabled && canClaimFreeTrial) {
       return 0;
     }
     final base = plan.priceFor(_selectedCycle);
@@ -406,7 +475,7 @@ class MembershipController extends ChangeNotifier {
     required String handleOrDetail,
   }) {
     final paidNow = computePayableAmount(plan);
-    final isTrial = _freeTrialEnabled && _selectedCycle != BillingCycle.lifetime;
+    final isTrial = _freeTrialEnabled && canClaimFreeTrial;
     final now = today;
 
     _activeTier = plan.id;
@@ -416,12 +485,20 @@ class MembershipController extends ChangeNotifier {
     _certificateNumber = null;
 
     if (isTrial) {
+      final endsAt = DateTime.now().add(const Duration(days: 7));
+      _trialEndsAt = endsAt;
+      _claimedTrialEmails.add(_currentEmailKey);
+      _freeTrialEnabled = false;
       _validUntilLabel = 'Trial ends $firstTrialDebitDateLabel';
+      _syncTrialStateToFirestore(trialClaimed: true, trialEndsAt: endsAt);
     } else if (_selectedCycle == BillingCycle.lifetime) {
+      _trialEndsAt = null;
       _validUntilLabel = 'Lifetime Pass';
     } else if (_selectedCycle == BillingCycle.annual) {
+      _trialEndsAt = null;
       _validUntilLabel = _formatIndianDate(now.add(const Duration(days: 365)));
     } else {
+      _trialEndsAt = null;
       _validUntilLabel = _formatIndianDate(now.add(const Duration(days: 30)));
     }
 

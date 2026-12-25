@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -119,6 +120,7 @@ class _DashboardHomeScreenState extends State<DashboardHomeScreen>
     remote.addListener(_onRemoteChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _onRemoteChanged();
+      unawaited(_openDefaultStartupScreen());
     });
 
     OneSignalService.instance.setNotificationTapDataListener((_) {
@@ -141,6 +143,29 @@ class _DashboardHomeScreenState extends State<DashboardHomeScreen>
       _bentoCtrl.refreshClock();
       _syncLive();
     }
+  }
+
+  Future<void> _openDefaultStartupScreen() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString('sutradhaar_settings_v1');
+      if (raw == null || raw.isEmpty || !mounted) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map<String, dynamic>) return;
+      final startupId = (decoded['startupScreen'] as String?) ?? 'dashboard';
+      if (startupId == 'dashboard' ||
+          startupId == 'Hub' ||
+          startupId == 'Workspace' ||
+          startupId == 'Last Open') {
+        return;
+      }
+      final match = kAllSutradhaarTools.where(
+        (t) => t.id == startupId && !t.isComingSoon,
+      );
+      if (match.isEmpty || !mounted) return;
+      final tool = match.first;
+      await _openRealTool(tool.id, tool);
+    } catch (_) {}
   }
 
   Future<void> _checkRestorePromptOnFreshLogin() async {
@@ -457,45 +482,172 @@ class _DashboardHomeScreenState extends State<DashboardHomeScreen>
         return;
       case ToolAccessStatus.allowed:
         if (remote.isToolBeta(decision.canonicalToolId)) {
+          final t = _bentoCtrl.tokens;
           final proceed = await showDialog<bool>(
             context: context,
-            builder: (ctx) => AlertDialog(
-              title: Row(
-                children: [
-                  Expanded(child: Text('${tool.name} (BETA)')),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
+            barrierColor: Colors.black.withValues(alpha: dark ? 0.65 : 0.45),
+            builder: (ctx) => Dialog(
+              backgroundColor: Colors.transparent,
+              insetPadding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Container(
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: t.cardBg,
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(
+                    color: const Color(0xFFF59E0B).withValues(alpha: 0.35),
+                    width: 1.2,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: dark ? 0.4 : 0.12),
+                      blurRadius: 24,
+                      offset: const Offset(0, 12),
                     ),
-                    decoration: BoxDecoration(
-                      color: Colors.amber.withValues(alpha: 0.2),
-                      borderRadius: BorderRadius.circular(6),
+                  ],
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 42,
+                          height: 42,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF59E0B).withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: const Color(0xFFF59E0B).withValues(alpha: 0.3),
+                            ),
+                          ),
+                          child: const Icon(
+                            Icons.science_rounded,
+                            color: Color(0xFFF59E0B),
+                            size: 22,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                tool.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w800,
+                                  color: t.textPrimary,
+                                  letterSpacing: -0.2,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                'Early access preview',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
+                                  color: t.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              colors: [Color(0xFFF59E0B), Color(0xFFD97706)],
+                            ),
+                            borderRadius: BorderRadius.circular(8),
+                            boxShadow: [
+                              BoxShadow(
+                                color: const Color(0xFFF59E0B).withValues(alpha: 0.3),
+                                blurRadius: 6,
+                                offset: const Offset(0, 2),
+                              ),
+                            ],
+                          ),
+                          child: const Text(
+                            'BETA',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w900,
+                              color: Colors.white,
+                              letterSpacing: 0.6,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                    child: const Text(
-                      'BETA',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.amber,
+                    const SizedBox(height: 16),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: t.surfaceSubtle,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: t.cardBorder),
+                      ),
+                      child: Text(
+                        'This tool is still in beta testing. You may notice minor bugs or layout changes while we improve it.',
+                        style: TextStyle(
+                          fontSize: 13,
+                          height: 1.45,
+                          fontWeight: FontWeight.w500,
+                          color: t.textSecondary,
+                        ),
                       ),
                     ),
-                  ),
-                ],
-              ),
-              content: const Text(
-                'This tool is currently in BETA and may have unexpected behavior or changes. Do you want to continue?',
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(ctx).pop(false),
-                  child: const Text('Cancel'),
+                    const SizedBox(height: 18),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: () => Navigator.of(ctx).pop(false),
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size.fromHeight(44),
+                              side: BorderSide(color: t.cardBorder),
+                              foregroundColor: t.textPrimary,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                            child: const Text(
+                              'Cancel',
+                              style: TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: FilledButton(
+                            onPressed: () => Navigator.of(ctx).pop(true),
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size.fromHeight(44),
+                              backgroundColor: const Color(0xFFF59E0B),
+                              foregroundColor: const Color(0xFF1C1917),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                            child: const Text(
+                              'Continue',
+                              style: TextStyle(fontWeight: FontWeight.w800),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
-                FilledButton(
-                  onPressed: () => Navigator.of(ctx).pop(true),
-                  child: const Text('Continue'),
-                ),
-              ],
+              ),
             ),
           );
           if (proceed != true || !mounted) return;
@@ -1157,6 +1309,36 @@ class _AllToolsDeck extends StatelessWidget {
                 ),
                 child: const Text(
                   'SOON',
+                  style: TextStyle(
+                    fontSize: 7.5,
+                    fontWeight: FontWeight.w900,
+                    color: Colors.white,
+                    letterSpacing: 0.5,
+                  ),
+                ),
+              ),
+            )
+          else if (SutradhaarRemoteControl.instance.isToolBeta(tool.id))
+            Positioned(
+              top: 0,
+              right: 0,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFFF59E0B), Color(0xFFD97706)],
+                  ),
+                  borderRadius: BorderRadius.circular(6),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFFF59E0B).withValues(alpha: 0.3),
+                      blurRadius: 4,
+                      offset: const Offset(0, 1),
+                    ),
+                  ],
+                ),
+                child: const Text(
+                  'BETA',
                   style: TextStyle(
                     fontSize: 7.5,
                     fontWeight: FontWeight.w900,

@@ -181,7 +181,7 @@ class _SutradhaarMembershipPageState extends State<SutradhaarMembershipPage> {
                         const SizedBox(height: 16),
                         _buildBillingCycleBar(t, c),
                         const SizedBox(height: 10),
-                        if (c.selectedCycle != BillingCycle.lifetime) ...[
+                        if (c.canClaimFreeTrial) ...[
                           _buildTrialToggleCard(t, c),
                           const SizedBox(height: 14),
                         ] else
@@ -521,6 +521,38 @@ class _SutradhaarMembershipPageState extends State<SutradhaarMembershipPage> {
               fontWeight: FontWeight.w800,
             ),
           ),
+          if (c.isOnActiveTrial) ...[
+            const SizedBox(height: 6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: t.emerald.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: t.emerald.withValues(alpha: 0.35),
+                ),
+              ),
+              child: Text(
+                '7-DAY TRIAL • ${c.trialDaysRemaining} ${c.trialDaysRemaining == 1 ? 'day' : 'days'} left',
+                style: TextStyle(
+                  color: t.emerald,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.3,
+                ),
+              ),
+            ),
+          ] else if (c.hasClaimedTrial) ...[
+            const SizedBox(height: 6),
+            Text(
+              'Trial used',
+              style: TextStyle(
+                color: t.textMuted,
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,
