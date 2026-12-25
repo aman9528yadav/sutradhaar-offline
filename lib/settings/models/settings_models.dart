@@ -54,6 +54,7 @@ class SutradhaarSettingsState {
   final double totalStorageGb;
   final bool autoClearCache50MB;
   final bool hiddenVaultEnabled;
+  final bool hiddenVaultStealthMode;
 
   const SutradhaarSettingsState({
     this.language = 'English',
@@ -81,6 +82,7 @@ class SutradhaarSettingsState {
     this.totalStorageGb = 5.0,
     this.autoClearCache50MB = false,
     this.hiddenVaultEnabled = false,
+    this.hiddenVaultStealthMode = false,
   });
 
   double get usedStorageGb =>
@@ -130,6 +132,7 @@ class SutradhaarSettingsState {
     double? totalStorageGb,
     bool? autoClearCache50MB,
     bool? hiddenVaultEnabled,
+    bool? hiddenVaultStealthMode,
   }) {
     return SutradhaarSettingsState(
       language: language ?? this.language,
@@ -157,6 +160,8 @@ class SutradhaarSettingsState {
       totalStorageGb: totalStorageGb ?? this.totalStorageGb,
       autoClearCache50MB: autoClearCache50MB ?? this.autoClearCache50MB,
       hiddenVaultEnabled: hiddenVaultEnabled ?? this.hiddenVaultEnabled,
+      hiddenVaultStealthMode:
+          hiddenVaultStealthMode ?? this.hiddenVaultStealthMode,
     );
   }
 
@@ -186,6 +191,7 @@ class SutradhaarSettingsState {
         'totalStorageGb': totalStorageGb,
         'autoClearCache50MB': autoClearCache50MB,
         'hiddenVaultEnabled': hiddenVaultEnabled,
+        'hiddenVaultStealthMode': hiddenVaultStealthMode,
       };
 
   String toPrettyExportJson() =>
@@ -236,6 +242,8 @@ class SutradhaarSettingsState {
       totalStorageGb: (json['totalStorageGb'] as num?)?.toDouble() ?? 5.0,
       autoClearCache50MB: json['autoClearCache50MB'] as bool? ?? false,
       hiddenVaultEnabled: json['hiddenVaultEnabled'] as bool? ?? false,
+      hiddenVaultStealthMode:
+          json['hiddenVaultStealthMode'] as bool? ?? false,
     );
   }
 }

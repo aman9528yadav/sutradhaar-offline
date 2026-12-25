@@ -16,6 +16,7 @@ import '../../core/events/sutradhaar_event_bus.dart';
 class CalculatorController extends ChangeNotifier {
   final LocalStorageService _storage;
   VoidCallback? onOpenHiddenVault;
+  bool Function(String expr)? onStealthSingleEquals;
   bool _hiddenVaultEnabledCached = false;
   String? _pendingVaultPinExpr;
   bool _awaitingSecondEquals = false;
@@ -893,6 +894,15 @@ class CalculatorController extends ChangeNotifier {
 
   void handleEquals() {
     triggerKeyFeedback('primary');
+    if (onStealthSingleEquals != null &&
+        onStealthSingleEquals!(_formula.trim())) {
+      _clearPendingVaultPin();
+      _formula = '0';
+      _cursorPos = null;
+      _justEvaluated = false;
+      notifyListeners();
+      return;
+    }
     if (_awaitingSecondEquals && _pendingVaultPinExpr != null && _justEvaluated) {
       final candidate = _pendingVaultPinExpr!;
       _clearPendingVaultPin();

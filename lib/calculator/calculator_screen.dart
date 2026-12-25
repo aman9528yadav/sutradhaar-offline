@@ -1,6 +1,9 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:sensors_plus/sensors_plus.dart';
 
 import '../hidden_vault/hidden_vault_screen.dart';
 import 'models/calculator_models.dart';
@@ -12,11 +15,13 @@ import 'widgets/calculator_widgets.dart';
 class CalculatorScreen extends StatefulWidget {
   final bool darkMode;
   final String? initialExpression;
+  final bool stealthMode;
 
   const CalculatorScreen({
     super.key,
     this.darkMode = false,
     this.initialExpression,
+    this.stealthMode = false,
   });
 
   @override
@@ -24,19 +29,63 @@ class CalculatorScreen extends StatefulWidget {
 }
 
 class _CalculatorScreenState extends State<CalculatorScreen> {
+  static const _secureStorage = FlutterSecureStorage();
+  static const _vaultPinKey = 'sutradhaar_hidden_vault_pin_v1';
+
   final LocalStorageService _storage = LocalStorageService();
   CalculatorController? _controller;
+  late bool _isStealthLocked;
+  String? _cachedVaultPin;
+  StreamSubscription<AccelerometerEvent>? _accelSub;
+  DateTime _lastLockTrigger = DateTime.fromMillisecondsSinceEpoch(0);
 
   @override
   void initState() {
     super.initState();
+    _isStealthLocked = widget.stealthMode;
     _initController();
+    if (widget.stealthMode) {
+      _loadVaultPin();
+      _accelSub = accelerometerEventStream().listen(_onAccel);
+    }
+  }
+
+  Future<void> _loadVaultPin() async {
+    try {
+      final pin = await _secureStorage.read(key: _vaultPinKey);
+      if (mounted) _cachedVaultPin = pin?.trim();
+    } catch (_) {}
+  }
+
+  void _onAccel(AccelerometerEvent e) {
+    if (!widget.stealthMode || _isStealthLocked) return;
+    final now = DateTime.now();
+    if (now.difference(_lastLockTrigger).inMilliseconds < 1200) return;
+    final magnitude = math.sqrt(e.x * e.x + e.y * e.y + e.z * e.z);
+    final isShake = (magnitude - 9.8).abs() > 6.5;
+    final isFaceDown = e.z < -8.0;
+    if (isShake || isFaceDown) {
+      _lastLockTrigger = now;
+      if (mounted) {
+        setState(() => _isStealthLocked = true);
+      }
+    }
   }
 
   Future<void> _initController() async {
     await _storage.init();
     if (!mounted) return;
     final ctrl = CalculatorController(_storage);
+    ctrl.onStealthSingleEquals = (expr) {
+      if (!widget.stealthMode || !_isStealthLocked) return false;
+      final pin = _cachedVaultPin;
+      if (pin != null && pin.isNotEmpty && expr == pin) {
+        _lastLockTrigger = DateTime.now();
+        setState(() => _isStealthLocked = false);
+        return true;
+      }
+      return false;
+    };
     ctrl.onOpenHiddenVault = () async {
       await Navigator.of(context).push(
         MaterialPageRoute(
@@ -45,6 +94,9 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
         ),
       );
       ctrl.refreshHiddenVaultSetting();
+      if (widget.stealthMode && mounted) {
+        setState(() => _isStealthLocked = true);
+      }
     };
     if (widget.initialExpression != null && widget.initialExpression!.isNotEmpty) {
       ctrl.insertHistoryResult(widget.initialExpression!);
@@ -56,6 +108,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
 
   @override
   void dispose() {
+    _accelSub?.cancel();
     _controller?.dispose();
     super.dispose();
   }
@@ -80,9 +133,13 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
           ctrl.accentId,
           ctrl.isDarkTheme,
         );
-        return CalculatorHomeScreen(
-          controller: ctrl,
-          palette: palette,
+        return PopScope(
+          canPop: !_isStealthLocked,
+          child: CalculatorHomeScreen(
+            controller: ctrl,
+            palette: palette,
+            isStealthLocked: _isStealthLocked,
+          ),
         );
       },
     );
@@ -92,11 +149,13 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
 class CalculatorHomeScreen extends StatefulWidget {
   final CalculatorController controller;
   final AccentPaletteSpec palette;
+  final bool isStealthLocked;
 
   const CalculatorHomeScreen({
     super.key,
     required this.controller,
     required this.palette,
+    this.isStealthLocked = false,
   });
 
   @override
@@ -236,7 +295,17 @@ class _CalculatorHomeScreenState extends State<CalculatorHomeScreen> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                TopHeaderBar(controller: c, palette: p),
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 240),
+                  curve: Curves.easeOutCubic,
+                  child: widget.isStealthLocked
+                      ? const SizedBox.shrink()
+                      : AnimatedOpacity(
+                          duration: const Duration(milliseconds: 200),
+                          opacity: widget.isStealthLocked ? 0 : 1,
+                          child: TopHeaderBar(controller: c, palette: p),
+                        ),
+                ),
                 if (c.statusBanner.isNotEmpty) ...[
                   const SizedBox(height: 6),
                   Container(
@@ -330,33 +399,34 @@ class _CalculatorHomeScreenState extends State<CalculatorHomeScreen> {
                         ),
                       ),
                     ),
-                    Material(
-                      color: p.primaryBtnBg,
-                      borderRadius: BorderRadius.circular(12),
-                      elevation: 1,
-                      child: InkWell(
+                    if (!widget.isStealthLocked)
+                      Material(
+                        color: p.primaryBtnBg,
                         borderRadius: BorderRadius.circular(12),
-                        onTap: () => c.openBudgetWithAmount(c.activeNumericAmount),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(LucideIcons.plus, size: 14, color: p.primaryBtnFg),
-                              const SizedBox(width: 4),
-                              Text(
-                                'Add to Budget',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: p.primaryBtnFg,
+                        elevation: 1,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: () => c.openBudgetWithAmount(c.activeNumericAmount),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(LucideIcons.plus, size: 14, color: p.primaryBtnFg),
+                                const SizedBox(width: 4),
+                                Text(
+                                  'Add to Budget',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: p.primaryBtnFg,
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
                   ],
                 ),
                 Expanded(

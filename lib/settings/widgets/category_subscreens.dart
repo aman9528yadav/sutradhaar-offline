@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import '../../dashboard/models/dashboard_models.dart';
 import '../../dashboard/state/sutradhaar_controller.dart';
 import '../models/settings_models.dart';
 import '../../security/security_controller.dart';
 import '../../security/screens/security_dashboard_view.dart';
+import '../../security/services/local_biometric_service.dart';
 import '../../security/localization/app_strings.dart' as sec_l10n;
 import '../services/feedback_service.dart';
 import '../screens/telegram_backup_screen.dart';
@@ -1847,76 +1849,446 @@ class _HiddenSection extends StatelessWidget {
 
   const _HiddenSection({required this.controller});
 
-  void _promptPinAndToggle(BuildContext context, bool nextValue) {
-    final s = controller.state;
+  static const _storage = FlutterSecureStorage();
+  static const _vaultPinKey = 'sutradhaar_hidden_vault_pin_v1';
+
+  Future<String?> _readVaultPin() async {
+    try {
+      final v = await _storage.read(key: _vaultPinKey);
+      return (v != null && v.isNotEmpty) ? v : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _writeVaultPin(String pin) async {
+    await _storage.write(key: _vaultPinKey, value: pin);
+  }
+
+  Future<void> _handleForgotPin(BuildContext context) async {
+    final result = await LocalBiometricAuthService().authenticate(
+      localizedReason: 'Verify with biometric or screen lock to reset Hidden Vault PIN',
+      biometricOnly: false,
+    );
+    if (!context.mounted) return;
+    if (!result.isSuccess) {
+      controller.showToast(
+        'Verification cancelled or failed',
+        isError: true,
+      );
+      return;
+    }
+    await _showSetOrResetPinDialog(
+      context,
+      title: 'Reset Hidden Vault PIN',
+      subtitle: 'Identity verified. Set a new 4–6 digit PIN for your Hidden Vault.',
+    );
+  }
+
+  Future<String?> _showSetOrResetPinDialog(
+    BuildContext context, {
+    required String title,
+    required String subtitle,
+    bool enableAfterSet = false,
+  }) async {
+    final t = controller.tokens;
+    final newPinCtrl = TextEditingController();
+    final confirmPinCtrl = TextEditingController();
+    String? errorText;
+
+    return showDialog<String>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: t.isDark ? 0.65 : 0.45),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setState) => Dialog(
+          backgroundColor: Colors.transparent,
+          insetPadding: const EdgeInsets.symmetric(horizontal: 24),
+          child: Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: t.cardBackground,
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: t.borderSubtle, width: 1.2),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: t.accentSoft,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      alignment: Alignment.center,
+                      child: AppIcon(AppGlyph.lock, size: 18, color: t.accent),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(title, style: t.bodyStyle(15, weight: FontWeight.w800)),
+                          Text(
+                            subtitle,
+                            style: t.bodyStyle(11.5, color: t.textSecondary),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: newPinCtrl,
+                  obscureText: true,
+                  keyboardType: TextInputType.number,
+                  maxLength: 6,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  style: TextStyle(fontSize: 14, color: t.textPrimary),
+                  decoration: InputDecoration(
+                    labelText: 'New Vault PIN (4–6 digits)',
+                    counterText: '',
+                    isDense: true,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: confirmPinCtrl,
+                  obscureText: true,
+                  keyboardType: TextInputType.number,
+                  maxLength: 6,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  style: TextStyle(fontSize: 14, color: t.textPrimary),
+                  decoration: InputDecoration(
+                    labelText: 'Confirm New PIN',
+                    counterText: '',
+                    isDense: true,
+                    errorText: errorText,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                FilledButton(
+                  onPressed: () async {
+                    final pin = newPinCtrl.text.trim();
+                    final confirm = confirmPinCtrl.text.trim();
+                    if (pin.length < 4 || pin.length > 6) {
+                      setState(() => errorText = 'PIN must be 4–6 digits');
+                      return;
+                    }
+                    if (pin != confirm) {
+                      setState(() => errorText = 'PINs do not match');
+                      return;
+                    }
+                    await _writeVaultPin(pin);
+                    if (!ctx.mounted) return;
+                    Navigator.of(ctx).pop(pin);
+                    if (enableAfterSet) {
+                      controller.updateState(
+                        controller.state.copyWith(hiddenVaultEnabled: true),
+                        toastText: 'Hidden Vault PIN set & Vault enabled!',
+                        feedback: FeedbackKind.success,
+                      );
+                    } else {
+                      controller.showToast('Hidden Vault PIN updated');
+                    }
+                  },
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(44),
+                    backgroundColor: t.accent,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: const Text(
+                    'Save Vault PIN',
+                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  child: Text('Cancel', style: TextStyle(color: t.textMuted)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _promptPinAndToggle(BuildContext context, bool nextValue) async {
+    final savedPin = await _readVaultPin();
+    if (!context.mounted) return;
+
+    if (savedPin == null) {
+      if (nextValue) {
+        await _showSetOrResetPinDialog(
+          context,
+          title: 'Set Hidden Vault PIN',
+          subtitle: 'Create a separate PIN for your Hidden Vault.',
+          enableAfterSet: true,
+        );
+      } else {
+        controller.updateState(
+          controller.state.copyWith(hiddenVaultEnabled: false),
+          toastText: 'Hidden Vault Disabled',
+          feedback: FeedbackKind.success,
+        );
+      }
+      return;
+    }
+
     final t = controller.tokens;
     final pinCtrl = TextEditingController();
+    String? errorText;
 
     showDialog(
       context: context,
-      builder: (ctx) {
-        return AlertDialog(
-          backgroundColor: t.cardBackground,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-          title: Text(
-            nextValue ? 'Enable Hidden Vault' : 'Disable Hidden Vault',
-            style: TextStyle(
-                fontSize: 15, fontWeight: FontWeight.w700, color: t.textPrimary),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Please enter your App Lock PIN to authorize this change.',
-                style: TextStyle(fontSize: 12, color: t.textSecondary),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: pinCtrl,
-                obscureText: true,
-                keyboardType: TextInputType.number,
-                maxLength: 6,
-                style: TextStyle(fontSize: 14, color: t.textPrimary),
-                decoration: InputDecoration(
-                  hintText: 'Enter App Lock PIN',
-                  hintStyle: TextStyle(fontSize: 12, color: t.textMuted),
-                  isDense: true,
-                  border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10)),
+      barrierColor: Colors.black.withValues(alpha: t.isDark ? 0.65 : 0.45),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setState) => Dialog(
+          backgroundColor: Colors.transparent,
+          insetPadding: const EdgeInsets.symmetric(horizontal: 24),
+          child: Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: t.cardBackground,
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: t.borderSubtle, width: 1.2),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: t.accentSoft,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      alignment: Alignment.center,
+                      child: AppIcon(AppGlyph.lock, size: 18, color: t.accent),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            nextValue
+                                ? 'Enable Hidden Vault'
+                                : 'Disable Hidden Vault',
+                            style: t.bodyStyle(15, weight: FontWeight.w800),
+                          ),
+                          Text(
+                            'Enter your Hidden Vault PIN',
+                            style: t.bodyStyle(12, color: t.textSecondary),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-            ],
+                const SizedBox(height: 16),
+                TextField(
+                  controller: pinCtrl,
+                  obscureText: true,
+                  keyboardType: TextInputType.number,
+                  maxLength: 6,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  style: TextStyle(fontSize: 14, color: t.textPrimary),
+                  decoration: InputDecoration(
+                    labelText: 'Hidden Vault PIN',
+                    counterText: '',
+                    isDense: true,
+                    errorText: errorText,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    onPressed: () {
+                      Navigator.of(ctx).pop();
+                      _handleForgotPin(context);
+                    },
+                    icon: Icon(Icons.fingerprint_rounded, size: 16, color: t.accent),
+                    label: Text(
+                      'Forgot PIN? Biometric / Screen Lock',
+                      style: TextStyle(fontSize: 11.5, color: t.accent),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                FilledButton(
+                  onPressed: () {
+                    final pin = pinCtrl.text.trim();
+                    if (pin != savedPin) {
+                      setState(() => errorText = 'Incorrect Hidden Vault PIN');
+                      return;
+                    }
+                    Navigator.of(ctx).pop();
+                    controller.updateState(
+                      controller.state.copyWith(
+                        hiddenVaultEnabled: nextValue,
+                        hiddenVaultStealthMode:
+                            nextValue ? controller.state.hiddenVaultStealthMode : false,
+                      ),
+                      toastText: nextValue
+                          ? 'Hidden Vault Enabled! Enter [PIN] == in Calculator'
+                          : 'Hidden Vault Disabled',
+                      feedback: FeedbackKind.success,
+                    );
+                  },
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(44),
+                    backgroundColor: t.accent,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: const Text(
+                    'Confirm',
+                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  child: Text('Cancel', style: TextStyle(color: t.textMuted)),
+                ),
+              ],
+            ),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: Text('Cancel', style: TextStyle(color: t.textMuted)),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _promptChangePin(BuildContext context) async {
+    final savedPin = await _readVaultPin();
+    if (!context.mounted) return;
+    if (savedPin == null) {
+      await _showSetOrResetPinDialog(
+        context,
+        title: 'Set Hidden Vault PIN',
+        subtitle: 'No Vault PIN is set yet. Create a 4–6 digit PIN.',
+      );
+      return;
+    }
+
+    final t = controller.tokens;
+    final oldPinCtrl = TextEditingController();
+    String? errorText;
+
+    showDialog(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: t.isDark ? 0.65 : 0.45),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setState) => Dialog(
+          backgroundColor: Colors.transparent,
+          insetPadding: const EdgeInsets.symmetric(horizontal: 24),
+          child: Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: t.cardBackground,
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: t.borderSubtle, width: 1.2),
             ),
-            ElevatedButton(
-              onPressed: () {
-                final pin = pinCtrl.text.trim();
-                final isValid = SecurityController.instance.verifyPin(pin);
-                Navigator.of(ctx).pop();
-                if (isValid) {
-                  controller.updateState(
-                    s.copyWith(hiddenVaultEnabled: nextValue),
-                    toastText: nextValue
-                        ? 'Hidden Vault Enabled! Go to Calculator and enter [PIN] =='
-                        : 'Hidden Vault Disabled',
-                    feedback: FeedbackKind.success,
-                  );
-                } else {
-                  controller.showToast('Incorrect App Lock PIN', isError: true);
-                }
-              },
-              style: ElevatedButton.styleFrom(backgroundColor: t.accent),
-              child: const Text('Confirm',
-                  style: TextStyle(color: Colors.white)),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Confirm Old Vault PIN',
+                  style: t.bodyStyle(15.5, weight: FontWeight.w800),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Enter your current Hidden Vault PIN to change it.',
+                  style: t.bodyStyle(12, color: t.textSecondary),
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: oldPinCtrl,
+                  obscureText: true,
+                  keyboardType: TextInputType.number,
+                  maxLength: 6,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  style: TextStyle(fontSize: 14, color: t.textPrimary),
+                  decoration: InputDecoration(
+                    labelText: 'Current Vault PIN',
+                    counterText: '',
+                    isDense: true,
+                    errorText: errorText,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    onPressed: () {
+                      Navigator.of(ctx).pop();
+                      _handleForgotPin(context);
+                    },
+                    icon: Icon(Icons.fingerprint_rounded, size: 16, color: t.accent),
+                    label: Text(
+                      'Forgot PIN? Biometric / Screen Lock',
+                      style: TextStyle(fontSize: 11.5, color: t.accent),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                FilledButton(
+                  onPressed: () {
+                    if (oldPinCtrl.text.trim() != savedPin) {
+                      setState(() => errorText = 'Incorrect current PIN');
+                      return;
+                    }
+                    Navigator.of(ctx).pop();
+                    _showSetOrResetPinDialog(
+                      context,
+                      title: 'Set New Vault PIN',
+                      subtitle: 'Choose a new 4–6 digit PIN for your Hidden Vault.',
+                    );
+                  },
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(44),
+                    backgroundColor: t.accent,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: const Text(
+                    'Continue',
+                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  child: Text('Cancel', style: TextStyle(color: t.textMuted)),
+                ),
+              ],
             ),
-          ],
-        );
-      },
+          ),
+        ),
+      ),
     );
   }
 
@@ -1937,7 +2309,7 @@ class _HiddenSection extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Secret Access Trick:\nOnce enabled, open the Calculator, enter your App Lock PIN followed by "==" (double equals), and the Hidden Vault will open instantly!',
+                    'Secret Access Trick:\nOnce enabled, open the Calculator, enter your separate Hidden Vault PIN followed by "==" (double equals), and the Hidden Vault will open instantly.',
                     style: t.bodyStyle(12,
                         weight: FontWeight.w500, color: t.textSecondary),
                   ),
@@ -1945,10 +2317,62 @@ class _HiddenSection extends StatelessWidget {
                   SettingToggleRow(
                     glyph: AppGlyph.lock,
                     title: 'Enable Hidden Vault',
-                    subtitle: 'Protected by App Lock PIN',
+                    subtitle: 'Protected by separate Hidden Vault PIN',
                     value: s.hiddenVaultEnabled,
                     tokens: t,
                     onChanged: (val) => _promptPinAndToggle(context, val),
+                  ),
+                  SettingToggleRow(
+                    glyph: AppGlyph.compass,
+                    title: 'Stealth Mode',
+                    subtitle: 'Open Calculator decoy on launch (enter PIN = to reveal header, shake/flip to re-lock)',
+                    value: s.hiddenVaultStealthMode,
+                    tokens: t,
+                    onChanged: (val) async {
+                      if (val && !s.hiddenVaultEnabled) {
+                        controller.showToast(
+                          'Enable Hidden Vault first',
+                          isError: true,
+                        );
+                        return;
+                      }
+                      final savedPin = await _readVaultPin();
+                      if (!context.mounted) return;
+                      if (val && savedPin == null) {
+                        controller.showToast(
+                          'Set a Hidden Vault PIN first',
+                          isError: true,
+                        );
+                        return;
+                      }
+                      controller.updateState(
+                        s.copyWith(hiddenVaultStealthMode: val),
+                        toastText: val
+                            ? 'Stealth Mode ON — enter [PIN] = in Calculator to unlock'
+                            : 'Stealth Mode OFF',
+                        feedback: FeedbackKind.success,
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: () => _promptChangePin(context),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size.fromHeight(44),
+                        side: BorderSide(color: t.borderSubtle),
+                        foregroundColor: t.textPrimary,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      icon: AppIcon(AppGlyph.lock, size: 16, color: t.accent),
+                      label: const Text(
+                        'Change / Reset Vault PIN',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
                   ),
                 ],
               ),

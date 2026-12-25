@@ -24,7 +24,7 @@ class _AstrologyScreenState extends State<AstrologyScreen>
   void initState() {
     super.initState();
     _controller = AstrologyController();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController = TabController(length: 4, vsync: this);
   }
 
   @override
@@ -104,6 +104,7 @@ class _AstrologyScreenState extends State<AstrologyScreen>
                 Tab(icon: Icon(LucideIcons.sun, size: 16), text: 'Rashifal'),
                 Tab(icon: Icon(LucideIcons.clock, size: 16), text: 'Choghadiya'),
                 Tab(icon: Icon(LucideIcons.heartHandshake, size: 16), text: 'Kundali Match'),
+                Tab(icon: Icon(LucideIcons.calendar, size: 16), text: 'Panchang'),
               ],
             ),
           ),
@@ -524,6 +525,112 @@ class _AstrologyScreenState extends State<AstrologyScreen>
                   ],
                 ),
               ),
+
+              // Tab 4: Panchang (Tithi, Nakshatra, Yoga, Karana, Vaara)
+              SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: cardBg,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: accentColor.withValues(alpha: 0.3)),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(LucideIcons.calendar, color: accentColor, size: 24),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  isHindi ? 'आज का पंचांग (Today\'s Panchang)' : "Today's Panchang",
+                                  style: TextStyle(
+                                    color: textColor,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 15,
+                                  ),
+                                ),
+                                if (_controller.panchang != null)
+                                  Text(
+                                    isHindi
+                                        ? 'दिल्ली, भारत (IST +5:30)'
+                                        : 'Delhi, India (IST +5:30)',
+                                    style: TextStyle(color: subColor, fontSize: 11),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    if (_controller.panchang != null) ...[
+                      _panchangRow(isDark, 'Vaara (वार)', _controller.panchang!.vaara.nameHindi,
+                          _controller.panchang!.vaara.nameEnglish, LucideIcons.sun),
+                      const SizedBox(height: 10),
+                      _panchangRow(isDark, 'Tithi (तिथि)', _controller.panchang!.tithi.nameHindi,
+                          _controller.panchang!.tithi.nameEnglish, LucideIcons.moon),
+                      const SizedBox(height: 10),
+                      _panchangRow(isDark, 'Nakshatra (नक्षत्र)',
+                          '${_controller.panchang!.nakshatra.nameHindi} (पद ${_controller.panchang!.nakshatra.pada})',
+                          '${_controller.panchang!.nakshatra.nameEnglish} (Pada ${_controller.panchang!.nakshatra.pada})',
+                          LucideIcons.star),
+                      const SizedBox(height: 10),
+                      _panchangRow(isDark, 'Yoga (योग)', _controller.panchang!.yoga.nameHindi,
+                          _controller.panchang!.yoga.nameEnglish, LucideIcons.link),
+                      const SizedBox(height: 10),
+                      _panchangRow(isDark, 'Karana (करण)', _controller.panchang!.karana.nameHindi,
+                          _controller.panchang!.karana.nameEnglish, LucideIcons.plus),
+                      const SizedBox(height: 14),
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: cardBg,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: subColor.withValues(alpha: 0.2)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              isHindi ? 'सूर्योदय / सूर्यास्त' : 'Sunrise / Sunset',
+                              style: TextStyle(
+                                color: textColor,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: _panchangTimeCell(
+                                    isDark,
+                                    isHindi ? 'सूर्योदय' : 'Sunrise',
+                                    _controller.panchang!.sunrise,
+                                  ),
+                                ),
+                                Expanded(
+                                  child: _panchangTimeCell(
+                                    isDark,
+                                    isHindi ? 'सूर्यास्त' : 'Sunset',
+                                    _controller.panchang!.sunset,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
             ],
           ),
         );
@@ -541,6 +648,44 @@ class _AstrologyScreenState extends State<AstrologyScreen>
           Text('$score / $max', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFFF59E0B))),
         ],
       ),
+    );
+  }
+
+  Widget _panchangRow(bool isDark, String label, String hindi, String english, IconData icon) {
+    final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
+    final subColor = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+    const accentColor = Color(0xFFF59E0B);
+
+    return Card(
+      color: cardBg,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: subColor.withValues(alpha: 0.2)),
+      ),
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        leading: Icon(icon, color: accentColor, size: 20),
+        title: Text(hindi, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+        subtitle: Text(english, style: TextStyle(color: subColor, fontSize: 12)),
+      ),
+    );
+  }
+
+  Widget _panchangTimeCell(bool isDark, String label, DateTime time) {
+    final subColor = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+    final textColor = isDark ? Colors.white : const Color(0xFF0F172A);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: TextStyle(color: subColor, fontSize: 11)),
+        const SizedBox(height: 4),
+        Text(
+          '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}',
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: textColor),
+        ),
+      ],
     );
   }
 }

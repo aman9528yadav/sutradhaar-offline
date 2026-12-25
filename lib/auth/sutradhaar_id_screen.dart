@@ -15,7 +15,10 @@ import 'package:device_info_plus/device_info_plus.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:crypto/crypto.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import '../security/services/local_biometric_service.dart';
 
 // ----------------------------------------------------------------------------
@@ -1253,12 +1256,36 @@ class SutradhaarIdController extends ChangeNotifier {
     notifyListeners();
 
     if (_view == AppView.forgot) {
+      final cleanEmail = email.trim().toLowerCase();
+      await _loadRateLimit(cleanEmail);
+      if (isResetLocked) {
+        _isLoading = false;
+        notifyListeners();
+        showToast('Daily limit reached. Wait $resetCountdownLabel', type: ToastType.error);
+        triggerShake();
+        return;
+      }
       try {
-        await FirebaseAuth.instance.sendPasswordResetEmail(email: email.trim());
+        await FirebaseAuth.instance.sendPasswordResetEmail(email: cleanEmail);
+        _resetCount += 1;
+        if (_resetCount >= 2) {
+          _resetLockedUntil = DateTime.now().add(const Duration(hours: 24));
+          _startLockTimer();
+        }
+        unawaited(_saveRateLimit(cleanEmail));
         _isLoading = false;
         IdFeedbackService.success();
-        showToast('Recovery link sent to ${email.trim()}', type: ToastType.success);
-        switchView(AppView.login, direction: SlideDirection.back);
+        showToast(
+          _resetCount >= 2
+              ? 'Recovery link sent. Next reset available in 24h.'
+              : 'Recovery link sent to $cleanEmail (1 left today)',
+          type: ToastType.success,
+        );
+        if (!isResetLocked) {
+          switchView(AppView.login, direction: SlideDirection.back);
+        } else {
+          notifyListeners();
+        }
       } catch (e) {
         _isLoading = false;
         notifyListeners();
@@ -1310,12 +1337,24 @@ class SutradhaarIdController extends ChangeNotifier {
     }
 
     if (_view == AppView.login) {
+      final cleanEmail = email.trim().toLowerCase();
+      await _loadRateLimit(cleanEmail);
+      if (isLoginLocked) {
+        _isLoading = false;
+        notifyListeners();
+        showToast('Too many wrong attempts. Wait $loginCountdownLabel', type: ToastType.error);
+        triggerShake();
+        return;
+      }
       try {
-        final cleanEmail = email.trim();
         final credential = await FirebaseAuth.instance.signInWithEmailAndPassword(
           email: cleanEmail,
           password: password,
         );
+
+        _wrongPwdCount = 0;
+        _loginLockedUntil = null;
+        unawaited(_saveRateLimit(cleanEmail));
 
         _isLoading = false;
         final user = credential.user;
@@ -1333,6 +1372,29 @@ class SutradhaarIdController extends ChangeNotifier {
           securityLevel: 'Android Keystore Verified',
           createdNew: false,
         );
+      } on FirebaseAuthException catch (e) {
+        _isLoading = false;
+        if (e.code == 'wrong-password' || e.code == 'invalid-credential') {
+          _wrongPwdCount += 1;
+          if (_wrongPwdCount >= 3) {
+            final waitMinutes = 5 + (_wrongPwdCount - 3) * 10;
+            _loginLockedUntil = DateTime.now().add(Duration(minutes: waitMinutes));
+            _startLockTimer();
+            unawaited(_saveRateLimit(cleanEmail));
+            notifyListeners();
+            showToast(
+              'Wrong password ($_wrongPwdCount). Try again in $waitMinutes min.',
+              type: ToastType.error,
+            );
+            triggerShake();
+            return;
+          }
+          unawaited(_saveRateLimit(cleanEmail));
+        }
+        notifyListeners();
+        final msg = e.message ?? e.code;
+        showToast(msg.isNotEmpty ? msg : 'Sign-in failed. Check credentials.', type: ToastType.error);
+        triggerShake();
       } catch (e) {
         _isLoading = false;
         notifyListeners();
@@ -1342,6 +1404,120 @@ class SutradhaarIdController extends ChangeNotifier {
       }
       return;
     }
+  }
+
+  // ---- Rate limit state (Forgot: 2/day -> 24h; Login: 3 wrong -> 5m, +10m) ----
+  int _resetCount = 0;
+  DateTime? _resetLockedUntil;
+  int _wrongPwdCount = 0;
+  DateTime? _loginLockedUntil;
+  Timer? _lockCountdownTimer;
+
+  bool get isResetLocked =>
+      _resetLockedUntil != null && DateTime.now().isBefore(_resetLockedUntil!);
+
+  bool get isLoginLocked =>
+      _loginLockedUntil != null && DateTime.now().isBefore(_loginLockedUntil!);
+
+  String _formatDuration(Duration d) {
+    final total = d.inSeconds.clamp(0, 86400 * 7);
+    final hh = (total ~/ 3600).toString().padLeft(2, '0');
+    final mm = ((total % 3600) ~/ 60).toString().padLeft(2, '0');
+    final ss = (total % 60).toString().padLeft(2, '0');
+    return hh == '00' ? '$mm:$ss' : '$hh:$mm:$ss';
+  }
+
+  String get resetCountdownLabel => _resetLockedUntil == null
+      ? '00:00:00'
+      : _formatDuration(_resetLockedUntil!.difference(DateTime.now()));
+
+  String get loginCountdownLabel => _loginLockedUntil == null
+      ? '00:00'
+      : _formatDuration(_loginLockedUntil!.difference(DateTime.now()));
+
+  String _rateLimitId(String cleanEmail) =>
+      sha256.convert(utf8.encode(cleanEmail.trim().toLowerCase())).toString();
+
+  void _startLockTimer() {
+    _lockCountdownTimer?.cancel();
+    _lockCountdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!isResetLocked && !isLoginLocked) {
+        timer.cancel();
+        if (_resetLockedUntil != null && !isResetLocked) {
+          _resetLockedUntil = null;
+          _resetCount = 0;
+        }
+        if (_loginLockedUntil != null && !isLoginLocked) {
+          _loginLockedUntil = null;
+        }
+      }
+      notifyListeners();
+    });
+  }
+
+  Future<void> _loadRateLimit(String cleanEmail) async {
+    if (cleanEmail.isEmpty) return;
+    final id = _rateLimitId(cleanEmail);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString('auth_rl_$id');
+      if (raw != null && raw.isNotEmpty) {
+        _applyRateLimitMap(Map<String, dynamic>.from(jsonDecode(raw) as Map));
+      }
+    } catch (_) {}
+    try {
+      if (Firebase.apps.isNotEmpty) {
+        final snap = await FirebaseFirestore.instance
+            .collection('auth_rate_limits')
+            .doc(id)
+            .get();
+        final data = snap.data();
+        if (data != null) {
+          _applyRateLimitMap(data);
+        }
+      }
+    } catch (_) {}
+    if (isResetLocked || isLoginLocked) _startLockTimer();
+  }
+
+  void _applyRateLimitMap(Map<String, dynamic> data) {
+    _resetCount = (data['resetCount'] as num?)?.toInt() ?? 0;
+    _wrongPwdCount = (data['wrongPwdCount'] as num?)?.toInt() ?? 0;
+    final rRaw = data['resetLockedUntil']?.toString();
+    final lRaw = data['loginLockedUntil']?.toString();
+    _resetLockedUntil = rRaw != null ? DateTime.tryParse(rRaw) : null;
+    _loginLockedUntil = lRaw != null ? DateTime.tryParse(lRaw) : null;
+    if (_resetLockedUntil != null && !isResetLocked) {
+      _resetLockedUntil = null;
+      _resetCount = 0;
+    }
+    if (_loginLockedUntil != null && !isLoginLocked) {
+      _loginLockedUntil = null;
+    }
+  }
+
+  Future<void> _saveRateLimit(String cleanEmail) async {
+    if (cleanEmail.isEmpty) return;
+    final id = _rateLimitId(cleanEmail);
+    final payload = <String, dynamic>{
+      'resetCount': _resetCount,
+      'resetLockedUntil': _resetLockedUntil?.toIso8601String(),
+      'wrongPwdCount': _wrongPwdCount,
+      'loginLockedUntil': _loginLockedUntil?.toIso8601String(),
+      'updatedAt': DateTime.now().toIso8601String(),
+    };
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('auth_rl_$id', jsonEncode(payload));
+    } catch (_) {}
+    try {
+      if (Firebase.apps.isNotEmpty) {
+        await FirebaseFirestore.instance
+            .collection('auth_rate_limits')
+            .doc(id)
+            .set(payload, SetOptions(merge: true));
+      }
+    } catch (_) {}
   }
 
   Future<void> triggerSocialAuth(String provider) async {
@@ -1894,11 +2070,13 @@ class SutradhaarIdController extends ChangeNotifier {
     }
   }
 
-  Future<void> signOut() async {
-    showToast('Backing up your data...', type: ToastType.info);
-    try {
-      await BackupController().autoBackupOnSignOut();
-    } catch (_) {}
+  Future<void> signOut({bool withBackup = false}) async {
+    if (withBackup) {
+      showToast('Backing up your data...', type: ToastType.info);
+      try {
+        await BackupController().autoBackupOnSignOut();
+      } catch (_) {}
+    }
     unawaited(BackupController.logEventToSheet(event: 'logout'));
     try {
       await GoogleSignIn().signOut();
@@ -4620,6 +4798,44 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
               color: t.textMuted,
             ),
           ),
+          if (c.isResetLocked) ...[
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 14),
+              decoration: BoxDecoration(
+                color: const Color(0x1AEF4444),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0x4DEF4444)),
+              ),
+              child: Column(
+                children: [
+                  const Text(
+                    'Daily reset limit reached (2/2)',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFFEF4444),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    c.resetCountdownLabel,
+                    style: const TextStyle(
+                      fontSize: 28,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 1.5,
+                      color: Color(0xFFEF4444),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Wait before requesting another reset link',
+                    style: TextStyle(fontSize: 11, color: t.textMuted),
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 24),
           ShakeContainer(
             shakeTrigger: c.shakeCounter,
@@ -6041,7 +6257,170 @@ class _ProfileDashboardScreenState extends State<ProfileDashboardScreen>
           const SizedBox(height: 8),
           TactilePressButton(
             pressedScale: 0.98,
-            onTap: c.signOut,
+            onTap: () async {
+              final choice = await showDialog<String>(
+                context: context,
+                barrierColor: Colors.black.withValues(alpha: t.isDark ? 0.65 : 0.45),
+                builder: (ctx) => Dialog(
+                  backgroundColor: Colors.transparent,
+                  insetPadding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: t.isDark ? const Color(0xFF111827) : Colors.white,
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(
+                        color: t.isDark
+                            ? Colors.white.withValues(alpha: 0.1)
+                            : const Color(0xFFE2E8F0),
+                        width: 1.2,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: t.isDark ? 0.45 : 0.12),
+                          blurRadius: 24,
+                          offset: const Offset(0, 12),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              width: 42,
+                              height: 42,
+                              decoration: BoxDecoration(
+                                color: t.roseSoftBg,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(color: t.roseSoftBorder),
+                              ),
+                              child: Icon(
+                                Icons.logout_rounded,
+                                size: 20,
+                                color: t.isDark
+                                    ? const Color(0xFFFB7185)
+                                    : const Color(0xFFE11D48),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Sign out?',
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w800,
+                                      color: t.isDark
+                                          ? Colors.white
+                                          : const Color(0xFF0F172A),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'Backup before you leave',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w500,
+                                      color: t.isDark
+                                          ? const Color(0xFF94A3B8)
+                                          : const Color(0xFF64748B),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: t.isDark
+                                ? Colors.white.withValues(alpha: 0.04)
+                                : const Color(0xFFF8FAFC),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: t.isDark
+                                  ? Colors.white.withValues(alpha: 0.08)
+                                  : const Color(0xFFE2E8F0),
+                            ),
+                          ),
+                          child: Text(
+                            'Do you want to create a backup of your data before signing out?',
+                            style: TextStyle(
+                              fontSize: 13,
+                              height: 1.45,
+                              fontWeight: FontWeight.w500,
+                              color: t.isDark
+                                  ? const Color(0xFFCBD5E1)
+                                  : const Color(0xFF475569),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 18),
+                        FilledButton.icon(
+                          onPressed: () => Navigator.of(ctx).pop('backup'),
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size.fromHeight(46),
+                            backgroundColor: const Color(0xFF059669),
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          icon: const Icon(Icons.cloud_upload_rounded, size: 18),
+                          label: const Text(
+                            'Backup & Sign out',
+                            style: TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        OutlinedButton(
+                          onPressed: () => Navigator.of(ctx).pop('no_backup'),
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(44),
+                            side: BorderSide(color: t.roseSoftBorder),
+                            foregroundColor: t.isDark
+                                ? const Color(0xFFFB7185)
+                                : const Color(0xFFE11D48),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          child: const Text(
+                            'Sign out without backup',
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        TextButton(
+                          onPressed: () => Navigator.of(ctx).pop(null),
+                          child: Text(
+                            'Cancel',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              color: t.isDark
+                                  ? const Color(0xFF94A3B8)
+                                  : const Color(0xFF64748B),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+              if (choice == 'backup') {
+                await c.signOut(withBackup: true);
+              } else if (choice == 'no_backup') {
+                await c.signOut(withBackup: false);
+              }
+            },
             child: Container(
               width: double.infinity,
               padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),

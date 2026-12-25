@@ -1,12 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:sensors_plus/sensors_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../dashboard/models/dashboard_models.dart';
 
@@ -27,6 +29,8 @@ class _HiddenVaultScreenState extends State<HiddenVaultScreen>
   bool _suppressAutoLock = false;
   bool _hasExitedVault = false;
   Route<dynamic>? _vaultRoute;
+  StreamSubscription<AccelerometerEvent>? _accelSub;
+  DateTime _lastSensorExit = DateTime.fromMillisecondsSinceEpoch(0);
 
   // Data lists
   List<Map<String, dynamic>> _secrets = [];
@@ -42,7 +46,19 @@ class _HiddenVaultScreenState extends State<HiddenVaultScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _tabController = TabController(length: 4, vsync: this);
+    _accelSub = accelerometerEventStream().listen(_onAccel);
     _loadVaultData();
+  }
+
+  void _onAccel(AccelerometerEvent e) {
+    if (_suppressAutoLock || _hasExitedVault) return;
+    final now = DateTime.now();
+    if (now.difference(_lastSensorExit).inMilliseconds < 1200) return;
+    final magnitude = math.sqrt(e.x * e.x + e.y * e.y + e.z * e.z);
+    if ((magnitude - 9.8).abs() > 6.5 || e.z < -8.0) {
+      _lastSensorExit = now;
+      _exitVaultToCalculator();
+    }
   }
 
   @override
@@ -133,6 +149,7 @@ class _HiddenVaultScreenState extends State<HiddenVaultScreen>
 
   @override
   void dispose() {
+    _accelSub?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _tabController.dispose();
     super.dispose();

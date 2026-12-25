@@ -152,6 +152,17 @@ class _DashboardHomeScreenState extends State<DashboardHomeScreen>
       if (raw == null || raw.isEmpty || !mounted) return;
       final decoded = jsonDecode(raw);
       if (decoded is! Map<String, dynamic>) return;
+      final vaultEnabled = decoded['hiddenVaultEnabled'] as bool? ?? false;
+      final stealthEnabled = decoded['hiddenVaultStealthMode'] as bool? ?? false;
+      if (vaultEnabled && stealthEnabled) {
+        _openWidget(
+          CalculatorScreen(
+            darkMode: _bentoCtrl.isDark,
+            stealthMode: true,
+          ),
+        );
+        return;
+      }
       final startupId = (decoded['startupScreen'] as String?) ?? 'dashboard';
       if (startupId == 'dashboard' ||
           startupId == 'Hub' ||
@@ -1417,7 +1428,7 @@ class _AllToolsDeck extends StatelessWidget {
         if (c.toolsSortMode == ToolsSortMode.category) ...[
           ...c.toolsByCategory.entries.map((entry) {
             final cat = entry.key;
-            final catTools = entry.value;
+            final catTools = entry.value.where((tool) => !tool.isComingSoon).toList();
             if (catTools.isEmpty) return const SizedBox.shrink();
 
             return Padding(
@@ -1464,6 +1475,59 @@ class _AllToolsDeck extends StatelessWidget {
               ),
             );
           }),
+          if (c.visibleTools.any((tool) => tool.isComingSoon))
+            Builder(
+              builder: (context) {
+                final comingSoonTools = c.visibleTools
+                    .where((tool) => tool.isComingSoon)
+                    .toList()
+                  ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 3,
+                            height: 12,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF8B5CF6),
+                              borderRadius: BorderRadius.circular(2),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            'COMING SOON (${comingSoonTools.length})',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.8,
+                              color: t.textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      GridView.builder(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        itemCount: comingSoonTools.length,
+                        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 3,
+                          crossAxisSpacing: 10,
+                          mainAxisSpacing: 10,
+                          childAspectRatio: 0.94,
+                        ),
+                        itemBuilder: (ctx, idx) =>
+                            _buildToolCard(comingSoonTools[idx], t, c),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
         ] else if (c.toolsSortMode == ToolsSortMode.alphabetical) ...[
           GridView.builder(
             shrinkWrap: true,
