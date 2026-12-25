@@ -94,6 +94,24 @@ class _CheckoutBottomSheetState extends State<CheckoutBottomSheet>
 
   void _confirmPayment() {
     if (_processing) return;
+    final c = widget.controller;
+    final payableNow = c.computePayableAmount(widget.plan);
+    final isFreeTrialCheckout =
+        payableNow == 0 && c.freeTrialEnabled && c.canClaimFreeTrial;
+
+    if (!isFreeTrialCheckout && widget.plan.id != PlanTierId.starter) {
+      FeedbackService.medium();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Online payment is not active yet. Redeem an activation code or contact support to upgrade.',
+          ),
+        ),
+      );
+      Navigator.of(context).pop(false);
+      return;
+    }
+
     FeedbackService.medium();
     setState(() => _processing = true);
 

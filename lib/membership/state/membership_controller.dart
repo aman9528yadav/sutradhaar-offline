@@ -473,9 +473,15 @@ class MembershipController extends ChangeNotifier {
     required PlanTier plan,
     required PaymentMethodType method,
     required String handleOrDetail,
+    String? verifiedPaymentId,
   }) {
     final paidNow = computePayableAmount(plan);
     final isTrial = _freeTrialEnabled && canClaimFreeTrial;
+    final hasVerifiedPayment =
+        verifiedPaymentId != null && verifiedPaymentId.trim().isNotEmpty;
+    if (!isTrial && plan.id != PlanTierId.starter && !hasVerifiedPayment) {
+      return;
+    }
     final now = today;
 
     _activeTier = plan.id;

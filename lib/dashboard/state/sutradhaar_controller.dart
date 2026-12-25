@@ -468,7 +468,9 @@ class SutradhaarController extends ChangeNotifier with WidgetsBindingObserver {
               allActive.add(QuickNoteItem(
                 id: (n['id'] ?? '').toString(),
                 title: (n['title'] ?? 'Untitled').toString(),
-                snippet: body.isEmpty ? 'Tap to open note...' : body,
+                snippet: (n['locked'] == true)
+                    ? 'Locked note • Tap to unlock'
+                    : (body.isEmpty ? 'Tap to open note...' : body),
                 tag: (n['tag'] ?? 'Note').toString(),
                 pinned: n['pinned'] == true,
                 locked: n['locked'] == true,
