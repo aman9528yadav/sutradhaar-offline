@@ -155,7 +155,6 @@ class CategoryDetailBody extends StatelessWidget {
           SettingsCategoryId.storage => _StorageSection(controller: controller),
           SettingsCategoryId.appUpdate => AppUpdateContent(
               tokens: tokens,
-              preferHindi: controller.state.language == 'हिन्दी',
               onExportBackup: controller.backupNow,
             ),
           SettingsCategoryId.hidden => _HiddenSection(controller: controller),

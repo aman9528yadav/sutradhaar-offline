@@ -145,3 +145,48 @@ exports.downloadTelegramBackup = onCall(
     };
   }
 );
+
+/**
+ * Admin-only: delete a user from Firebase Auth and their Firestore profile doc.
+ */
+exports.deleteUserByAdmin = onCall(
+  {
+    memory: '256MiB',
+    timeoutSeconds: 30,
+  },
+  async (request) => {
+    const callerUid = request.auth?.uid;
+    if (!callerUid) {
+      throw new HttpsError('unauthenticated', 'Sign in required.');
+    }
+
+    let isAdmin = request.auth?.token?.admin === true;
+    if (!isAdmin) {
+      const callerDoc = await db.collection('users').doc(callerUid).get();
+      isAdmin = callerDoc.exists && callerDoc.data()?.role === 'admin';
+    }
+    if (!isAdmin) {
+      throw new HttpsError('permission-denied', 'Admin access required.');
+    }
+
+    const { uid } = request.data || {};
+    if (!uid || typeof uid !== 'string') {
+      throw new HttpsError('invalid-argument', 'Missing target uid.');
+    }
+    if (uid === callerUid) {
+      throw new HttpsError('failed-precondition', 'Cannot delete your own admin account.');
+    }
+
+    try {
+      await admin.auth().deleteUser(uid);
+    } catch (err) {
+      if (err?.code !== 'auth/user-not-found') {
+        throw new HttpsError('internal', err?.message || 'Failed to delete Auth user.');
+      }
+    }
+
+    await db.collection('users').doc(uid).delete().catch(() => {});
+
+    return { ok: true, uid };
+  }
+);

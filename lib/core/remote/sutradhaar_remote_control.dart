@@ -410,6 +410,7 @@ class RemoteToolFlag {
     this.minTier = 'starter',
     this.rolloutPercent = 100,
     this.badgeLabel = '',
+    this.isBeta = false,
     this.useGlobalSchedule = true,
     this.customStartAt,
     this.customEndAt,
@@ -421,6 +422,7 @@ class RemoteToolFlag {
   final String minTier;
   final int rolloutPercent;
   final String badgeLabel;
+  final bool isBeta;
   final bool useGlobalSchedule;
   final DateTime? customStartAt;
   final DateTime? customEndAt;
@@ -451,6 +453,7 @@ class RemoteToolFlag {
       minTier: SutradhaarRemoteControl.normalizeTierString(json['minTier']),
       rolloutPercent: (json['rolloutPercent'] as num?)?.toInt() ?? 100,
       badgeLabel: json['badgeLabel']?.toString() ?? '',
+      isBeta: json['isBeta'] as bool? ?? false,
       useGlobalSchedule: json['useGlobalSchedule'] as bool? ?? true,
       customStartAt: cStart,
       customEndAt: cEnd,
@@ -1535,7 +1538,14 @@ class SutradhaarRemoteControl extends ChangeNotifier {
   }
 
   String badgeForTool(String toolId) {
-    return flagForTool(toolId)?.badgeLabel ?? '';
+    final flag = flagForTool(toolId);
+    if (flag == null) return '';
+    if (flag.isBeta && flag.badgeLabel.trim().isEmpty) return 'BETA';
+    return flag.badgeLabel;
+  }
+
+  bool isToolBeta(String toolId) {
+    return flagForTool(toolId)?.isBeta ?? false;
   }
 
   int unlockedToolsCountForTier(String rawTier) {

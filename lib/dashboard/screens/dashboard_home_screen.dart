@@ -427,9 +427,10 @@ class _DashboardHomeScreenState extends State<DashboardHomeScreen>
     );
   }
 
-  void _openRealTool(String toolId, SutradhaarToolItem tool) {
+  Future<void> _openRealTool(String toolId, SutradhaarToolItem tool) async {
     final dark = _bentoCtrl.isDark;
-    final decision = SutradhaarRemoteControl.instance.evaluateToolAccess(toolId);
+    final remote = SutradhaarRemoteControl.instance;
+    final decision = remote.evaluateToolAccess(toolId);
     switch (decision.status) {
       case ToolAccessStatus.maintenanceBlocked:
         _openWidget(
@@ -455,8 +456,51 @@ class _DashboardHomeScreenState extends State<DashboardHomeScreen>
         _showTierUpgradeSheet(tool, decision.requiredTier);
         return;
       case ToolAccessStatus.allowed:
-        SutradhaarRemoteControl.instance
-            .recordToolOpen(decision.canonicalToolId);
+        if (remote.isToolBeta(decision.canonicalToolId)) {
+          final proceed = await showDialog<bool>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: Row(
+                children: [
+                  Expanded(child: Text('${tool.name} (BETA)')),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.amber.withValues(alpha: 0.2),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: const Text(
+                      'BETA',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.amber,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              content: const Text(
+                'This tool is currently in BETA and may have unexpected behavior or changes. Do you want to continue?',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(false),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.of(ctx).pop(true),
+                  child: const Text('Continue'),
+                ),
+              ],
+            ),
+          );
+          if (proceed != true || !mounted) return;
+        }
+        remote.recordToolOpen(decision.canonicalToolId);
         break;
     }
     switch (toolId) {

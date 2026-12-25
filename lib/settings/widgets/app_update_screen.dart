@@ -144,7 +144,6 @@ class AppUpdateContent extends StatefulWidget {
     super.key,
     required this.tokens,
     this.isForceLock = false,
-    this.preferHindi = false,
     this.remote,
     this.downloader,
     this.onExportBackup,
@@ -152,7 +151,6 @@ class AppUpdateContent extends StatefulWidget {
 
   final SutradhaarThemeTokens tokens;
   final bool isForceLock;
-  final bool preferHindi;
   final SutradhaarRemoteControl? remote;
   final ApkUpdateDownloader? downloader;
   final Future<void> Function()? onExportBackup;
@@ -163,7 +161,6 @@ class AppUpdateContent extends StatefulWidget {
 
 class _AppUpdateContentState extends State<AppUpdateContent>
     with WidgetsBindingObserver {
-  late bool _preferHindi;
   bool _checkingUpdates = false;
   bool _exportingBackup = false;
 
@@ -176,16 +173,7 @@ class _AppUpdateContentState extends State<AppUpdateContent>
   @override
   void initState() {
     super.initState();
-    _preferHindi = widget.preferHindi;
     WidgetsBinding.instance.addObserver(this);
-  }
-
-  @override
-  void didUpdateWidget(covariant AppUpdateContent oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.preferHindi != widget.preferHindi) {
-      _preferHindi = widget.preferHindi;
-    }
   }
 
   @override
@@ -264,14 +252,6 @@ class _AppUpdateContentState extends State<AppUpdateContent>
     }
   }
 
-  bool _hasHindiContent(RemoteWhatsNew whatsNew) {
-    if (whatsNew.headlineHi.trim().isNotEmpty ||
-        whatsNew.calloutHi.trim().isNotEmpty) {
-      return true;
-    }
-    return whatsNew.items.any((item) => item.textHi.trim().isNotEmpty);
-  }
-
   @override
   Widget build(BuildContext context) {
     final t = widget.tokens;
@@ -309,9 +289,8 @@ class _AppUpdateContentState extends State<AppUpdateContent>
         }
 
         final whatsNew = r.whatsNew;
-        final showHindiToggle = _hasHindiContent(whatsNew);
-        final effectiveHeadline = whatsNew.headline(preferHindi: _preferHindi);
-        final effectiveCallout = whatsNew.callout(preferHindi: _preferHindi);
+        final effectiveHeadline = whatsNew.headline();
+        final effectiveCallout = whatsNew.callout();
         final uri = Uri.tryParse(r.directApkUrl.trim());
         final rawHost =
             (uri != null && uri.host.isNotEmpty) ? uri.host : 'Not configured';
@@ -516,26 +495,6 @@ class _AppUpdateContentState extends State<AppUpdateContent>
                           style: t.headingStyle(15.5),
                         ),
                       ),
-                      if (showHindiToggle)
-                        SegmentedButton<bool>(
-                          segments: const [
-                            ButtonSegment<bool>(
-                              value: false,
-                              label: Text('EN'),
-                            ),
-                            ButtonSegment<bool>(
-                              value: true,
-                              label: Text('हिन्दी'),
-                            ),
-                          ],
-                          selected: {_preferHindi},
-                          onSelectionChanged: (sel) {
-                            setState(() => _preferHindi = sel.first);
-                          },
-                          style: const ButtonStyle(
-                            visualDensity: VisualDensity.compact,
-                          ),
-                        ),
                     ],
                   ),
                   const SizedBox(height: 10),
@@ -583,7 +542,6 @@ class _AppUpdateContentState extends State<AppUpdateContent>
                         for (final item in whatsNew.items) ...[
                           _HighlightRow(
                             item: item,
-                            preferHindi: _preferHindi,
                             tokens: t,
                           ),
                           const SizedBox(height: 8),
@@ -1168,12 +1126,10 @@ class _VersionPill extends StatelessWidget {
 class _HighlightRow extends StatelessWidget {
   const _HighlightRow({
     required this.item,
-    required this.preferHindi,
     required this.tokens,
   });
 
   final RemoteReleaseHighlight item;
-  final bool preferHindi;
   final SutradhaarThemeTokens tokens;
 
   @override
@@ -1207,7 +1163,7 @@ class _HighlightRow extends StatelessWidget {
         const SizedBox(width: 10),
         Expanded(
           child: Text(
-            item.textForLanguage(preferHindi: preferHindi),
+            item.textForLanguage(preferHindi: false),
             style: tokens.bodyStyle(13, weight: FontWeight.w500),
           ),
         ),
