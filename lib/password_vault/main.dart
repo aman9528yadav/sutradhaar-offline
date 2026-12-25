@@ -32,15 +32,16 @@ class _PasswordVaultScreenState extends State<PasswordVaultScreen> {
 
   @override
   Widget build(BuildContext context) {
-    const tokens = VaultTokens.light;
+    final isDark = widget.darkMode;
+    final tokens = isDark ? VaultTokens.dark : VaultTokens.light;
 
     final ThemeData theme = ThemeData(
       useMaterial3: true,
-      brightness: Brightness.light,
+      brightness: isDark ? Brightness.dark : Brightness.light,
       scaffoldBackgroundColor: tokens.canvasBg,
       colorScheme: ColorScheme.fromSeed(
         seedColor: tokens.accent,
-        brightness: Brightness.light,
+        brightness: isDark ? Brightness.dark : Brightness.light,
         surface: tokens.surface,
         onSurface: tokens.textPrimary,
         primary: tokens.accent,
@@ -48,7 +49,7 @@ class _PasswordVaultScreenState extends State<PasswordVaultScreen> {
         error: tokens.dangerBar,
         onError: tokens.onAccent,
       ),
-      extensions: const <ThemeExtension<dynamic>>[tokens],
+      extensions: <ThemeExtension<dynamic>>[tokens],
     );
 
     return Theme(

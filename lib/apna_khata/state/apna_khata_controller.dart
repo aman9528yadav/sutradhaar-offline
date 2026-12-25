@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/events/sutradhaar_event_bus.dart';
 import '../../notifications/app_notification_hub.dart';
 import '../models/apna_khata_models.dart';
@@ -89,7 +90,16 @@ class KhataController extends ChangeNotifier {
             .map(StaffMember.fromJson)
             .toList();
       }
-      if (decoded['themeMode']?.toString() == 'emeraldDark') {
+      final prefs = await SharedPreferences.getInstance();
+      final globalRaw = prefs.getString('sutradhaar_settings_v1');
+      if (globalRaw != null && globalRaw.isNotEmpty) {
+        final g = jsonDecode(globalRaw);
+        if (g is Map && g['colorMode'] != null) {
+          _themeMode = g['colorMode'] == 'dark'
+              ? KhataThemeMode.emeraldDark
+              : KhataThemeMode.emeraldLight;
+        }
+      } else if (decoded['themeMode']?.toString() == 'emeraldDark') {
         _themeMode = KhataThemeMode.emeraldDark;
       } else if (decoded['themeMode']?.toString() == 'emeraldLight') {
         _themeMode = KhataThemeMode.emeraldLight;

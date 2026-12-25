@@ -49,15 +49,8 @@ class BackupBundle {
       boxesOut[boxName] = entries;
     }
 
+    // Intentionally empty: flutter_secure_storage is device-bound and must not be exported.
     final Map<String, String> secureOut = <String, String>{};
-    try {
-      final allSecure = await _secureStorage.readAll();
-      allSecure.forEach((k, v) {
-        if (!kExcludedSecureKeys.contains(k)) {
-          secureOut[k] = v;
-        }
-      });
-    } catch (_) {}
 
     final Map<String, String> filesOut = <String, String>{};
     if (includeFiles) {

@@ -193,9 +193,12 @@ class VaultController extends ChangeNotifier {
   String? get toastMessage => _toastMessage;
   String? get copiedSerialId => _copiedSerialId;
 
-  Future<void> initialize() async {
+  Future<void> initialize({bool? globalDarkMode}) async {
     _warranties = await _storage.loadWarranties();
     _prefs = await _storage.loadPrefs();
+    if (globalDarkMode != null) {
+      _prefs = _prefs.copyWith(darkMode: globalDarkMode);
+    }
     notifyListeners();
   }
 

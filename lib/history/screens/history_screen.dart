@@ -556,9 +556,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
                                 ),
                               ),
                               const SizedBox(width: 8),
-                              PressScale(
-                                pressedScale: 0.95,
-                                onTap: ctrl.toggleTheme,
+                              if (false)
+                                PressScale(
+                                  pressedScale: 0.95,
+                                  onTap: ctrl.toggleTheme,
                                 child: Container(
                                   padding: const EdgeInsets.all(10),
                                   decoration: BoxDecoration(

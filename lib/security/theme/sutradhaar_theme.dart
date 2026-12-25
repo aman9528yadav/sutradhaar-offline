@@ -42,6 +42,27 @@ class SutradhaarTokens extends ThemeExtension<SutradhaarTokens> {
     required this.warningSurface,
   });
 
+  static const SutradhaarTokens lightTokens = SutradhaarTokens(
+    bgPrimary: Color(0xFFF4F6FA),
+    bgSecondary: Color(0xFFEDF1F7),
+    surfaceCard: Color(0xFFFFFFFF),
+    surfaceElevated: Color(0xFFF8FAFC),
+    borderSubtle: Color(0xFFE6EAF2),
+    borderAccent: Color(0x66D97706),
+    textPrimary: Color(0xFF0F172A),
+    textSecondary: Color(0xFF475569),
+    textMuted: Color(0xFF64748B),
+    accentSaffron: Color(0xFFD97706),
+    accentGold: Color(0xFFF59E0B),
+    onAccent: Color(0xFFFFFFFF),
+    success: Color(0xFF059669),
+    successSurface: Color(0x1A059669),
+    danger: Color(0xFFDC2626),
+    dangerSurface: Color(0x1ADC2626),
+    warning: Color(0xFFD97706),
+    warningSurface: Color(0x1AD97706),
+  );
+
   static const SutradhaarTokens obsidianGold = SutradhaarTokens(
     bgPrimary: Color(0xFF090B10),
     bgSecondary: Color(0xFF0E121B),
@@ -133,24 +154,37 @@ class SutradhaarTokens extends ThemeExtension<SutradhaarTokens> {
 }
 
 class SutradhaarTheme {
-  static ThemeData build() {
-    const tokens = SutradhaarTokens.obsidianGold;
+  static ThemeData build({bool isDark = true}) {
+    final tokens = isDark
+        ? SutradhaarTokens.obsidianGold
+        : SutradhaarTokens.lightTokens;
     return ThemeData(
       useMaterial3: true,
-      brightness: Brightness.dark,
+      brightness: isDark ? Brightness.dark : Brightness.light,
       scaffoldBackgroundColor: tokens.bgPrimary,
-      colorScheme: ColorScheme.dark(
-        primary: tokens.accentSaffron,
-        onPrimary: tokens.onAccent,
-        secondary: tokens.accentGold,
-        onSecondary: tokens.onAccent,
-        surface: tokens.surfaceCard,
-        onSurface: tokens.textPrimary,
-        error: tokens.danger,
-        onError: tokens.textPrimary,
-      ),
+      colorScheme: isDark
+          ? ColorScheme.dark(
+              primary: tokens.accentSaffron,
+              onPrimary: tokens.onAccent,
+              secondary: tokens.accentGold,
+              onSecondary: tokens.onAccent,
+              surface: tokens.surfaceCard,
+              onSurface: tokens.textPrimary,
+              error: tokens.danger,
+              onError: tokens.textPrimary,
+            )
+          : ColorScheme.light(
+              primary: tokens.accentSaffron,
+              onPrimary: tokens.onAccent,
+              secondary: tokens.accentGold,
+              onSecondary: tokens.onAccent,
+              surface: tokens.surfaceCard,
+              onSurface: tokens.textPrimary,
+              error: tokens.danger,
+              onError: Colors.white,
+            ),
       dividerColor: tokens.borderSubtle,
-      extensions: const <ThemeExtension<dynamic>>[tokens],
+      extensions: <ThemeExtension<dynamic>>[tokens],
     );
   }
 

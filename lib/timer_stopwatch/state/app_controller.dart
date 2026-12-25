@@ -91,7 +91,17 @@ class AppController extends ChangeNotifier {
       final raw = _prefs?.getString(storageKey);
       if (raw != null && raw.isNotEmpty) {
         final loaded = PersistedAppSettings.decode(raw);
-        darkMode = loaded.darkMode;
+        final globalRaw = _prefs?.getString('sutradhaar_settings_v1');
+        if (globalRaw != null && globalRaw.isNotEmpty) {
+          final g = jsonDecode(globalRaw);
+          if (g is Map && g['colorMode'] != null) {
+            darkMode = g['colorMode'] == 'dark';
+          } else {
+            darkMode = loaded.darkMode;
+          }
+        } else {
+          darkMode = loaded.darkMode;
+        }
         mode = initialMode ?? loaded.mode;
         muted = loaded.muted;
         chimeTone = loaded.chimeTone;

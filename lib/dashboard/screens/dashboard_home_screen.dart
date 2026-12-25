@@ -670,6 +670,7 @@ class _DashboardHomeScreenState extends State<DashboardHomeScreen>
       case 'calculator':
         _openWidget(AppLockGuard(controller: SecurityController.instance, section: GuardedSectionId.calculator, title: 'Calculator locked', child: CalculatorScreen(darkMode: dark)));
       case 'calendar':
+        widget.controller.darkMode = dark;
         _openWidget(AppLockGuard(controller: SecurityController.instance, section: GuardedSectionId.calendar, title: 'Calendar locked', child: widget.calendarBuilder(widget.controller)));
       case 'converter':
         _openWidget(AppLockGuard(controller: SecurityController.instance, section: GuardedSectionId.converter, title: 'Converter locked', child: const ConverterToolPage()));

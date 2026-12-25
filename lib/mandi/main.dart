@@ -30,6 +30,7 @@ class _MandiScreenState extends State<MandiScreen> {
     StorageService.init().then((storage) {
       if (!mounted) return;
       final ctrl = MandiAppController(storage);
+      ctrl.setDarkMode(widget.darkMode);
       setState(() => _controller = ctrl);
     });
   }
@@ -52,7 +53,7 @@ class _MandiScreenState extends State<MandiScreen> {
       listenable: controller,
       builder: (context, _) {
         final ui = controller.ui;
-        final isDark = controller.isDarkEmerald;
+        final isDark = Theme.of(context).brightness == Brightness.dark;
 
         return Theme(
           data: ThemeData(
@@ -95,7 +96,7 @@ class MandiShellScreen extends StatelessWidget {
       listenable: controller,
       builder: (context, _) {
         final ui = controller.ui;
-        final isDark = controller.isDarkEmerald;
+        final isDark = Theme.of(context).brightness == Brightness.dark;
         final reduceMotion =
             MediaQuery.maybeOf(context)?.disableAnimations ?? false;
 
@@ -210,8 +211,9 @@ class MandiShellScreen extends StatelessWidget {
                               ),
                             ),
                             const SizedBox(width: 6),
-                            PressScaleBox(
-                              onTap: controller.toggleThemeMode,
+                            if (false)
+                              PressScaleBox(
+                                onTap: controller.toggleThemeMode,
                               child: Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 8,

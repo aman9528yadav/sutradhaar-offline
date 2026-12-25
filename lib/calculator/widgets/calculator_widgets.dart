@@ -112,9 +112,10 @@ class TopHeaderBar extends StatelessWidget {
               icon: Icon(LucideIcons.slidersHorizontal, size: 14, color: palette.accentText),
             ),
             const SizedBox(width: 4),
-            _iconCircleButton(
-              context: context,
-              tooltip: controller.isDarkTheme ? 'Switch to Light Mode' : 'Switch to Dark Mode',
+            if (false)
+              _iconCircleButton(
+                context: context,
+                tooltip: controller.isDarkTheme ? 'Switch to Light Mode' : 'Switch to Dark Mode',
               semanticLabel: 'Toggle Light or Dark Theme',
               onPressed: controller.toggleDarkTheme,
               icon: Icon(

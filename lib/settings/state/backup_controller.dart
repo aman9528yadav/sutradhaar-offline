@@ -361,10 +361,8 @@ class BackupController extends ChangeNotifier {
       final shortUid = currentUserId.length > 8
           ? currentUserId.substring(0, 8)
           : currentUserId;
-      final fileName = 'sutradhaar_${shortUid}_$ts.sbak';
-      final userName = FirebaseAuth.instance.currentUser?.displayName ?? 'User';
-      final caption =
-          'uid:$currentUserId | name:$userName | v${BackupBundle.kVersion} | $ts | $deviceId';
+      final fileName = 'sutradhaar_backup_$ts.sbak';
+      final caption = 'sutradhaar_backup | v${BackupBundle.kVersion} | $ts';
 
       _setStatus('Uploading encrypted backup...');
       final uploaded = await _telegram.sendDocument(

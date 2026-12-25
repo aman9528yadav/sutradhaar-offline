@@ -1443,11 +1443,6 @@ class SettingsScreen extends StatelessWidget {
 
     final prefItems = [
       (
-        label: 'Dark Mode',
-        value: controller.settings.darkMode,
-        onToggle: (bool v) => controller.updateSettings(darkMode: v),
-      ),
-      (
         label: 'Notifications & Alarms',
         value: controller.settings.notificationsEnabled,
         onToggle: (bool v) =>

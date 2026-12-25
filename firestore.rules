@@ -1,0 +1,42 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Users: owner can read/write own profile, but cannot self-grant role, admin, or paid tier.
+    match /users/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow create: if request.auth != null
+        && request.auth.uid == uid
+        && !('role' in request.resource.data)
+        && !('admin' in request.resource.data)
+        && (!('tier' in request.resource.data) || request.resource.data.tier == 'starter');
+      allow update: if request.auth != null
+        && request.auth.uid == uid
+        && !('role' in request.resource.data.diff(resource.data).affectedKeys())
+        && !('admin' in request.resource.data.diff(resource.data).affectedKeys())
+        && !('tier' in request.resource.data.diff(resource.data).affectedKeys());
+    }
+
+    // app_config: read-only for authenticated users; admin SDK writes only.
+    match /app_config/{doc} {
+      allow read: if request.auth != null;
+      allow write: if false;
+    }
+    match /app_config/{doc}/{subdoc=**} {
+      allow read: if request.auth != null;
+      allow write: if false;
+    }
+
+    // User backups & notifications: owner only.
+    match /users/{uid}/backups/{backupId} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+    match /users/{uid}/notifications/{notifId} {
+      allow read, update: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // Auth rate-limit counters (keyed by SHA-256 of email).
+    match /auth_rate_limits/{emailHash} {
+      allow read, write: if true;
+    }
+  }
+}

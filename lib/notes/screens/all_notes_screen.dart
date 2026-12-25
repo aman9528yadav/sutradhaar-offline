@@ -143,9 +143,10 @@ class _AllNotesScreenState extends State<AllNotesScreen> {
                           color: t.amberText,
                         ),
                       ),
-                      HeaderIconButton(
-                        tooltip: c.darkMode ? 'Light Mode' : 'Dark Mode',
-                        onTap: c.toggleDarkMode,
+                      if (false)
+                        HeaderIconButton(
+                          tooltip: c.darkMode ? 'Light Mode' : 'Dark Mode',
+                          onTap: c.toggleDarkMode,
                         icon: AppIcon(
                           c.darkMode ? AppGlyph.sun : AppGlyph.moon,
                           size: 16,

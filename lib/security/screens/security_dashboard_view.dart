@@ -34,8 +34,9 @@ class _SecurityDashboardViewState extends State<SecurityDashboardView> {
     final str = strings;
     final isShieldActive = s.appLockEnabled;
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Theme(
-      data: SutradhaarTheme.build(),
+      data: SutradhaarTheme.build(isDark: isDark),
       child: Builder(
         builder: (context) {
           final tokens = SutradhaarTheme.of(context);

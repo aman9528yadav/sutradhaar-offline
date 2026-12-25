@@ -118,8 +118,9 @@ class AppShellHeader extends StatelessWidget {
                     onTap: controller.cycleTheme,
                   ),
                   const SizedBox(width: 6.0),
-                  _HeaderIconButton(
-                    icon: isDark ? LucideIcons.sun : LucideIcons.moon,
+                  if (false)
+                    _HeaderIconButton(
+                      icon: isDark ? LucideIcons.sun : LucideIcons.moon,
                     bgColor: subTileColor,
                     borderColor: btnBorderColor,
                     iconColor: textColor,

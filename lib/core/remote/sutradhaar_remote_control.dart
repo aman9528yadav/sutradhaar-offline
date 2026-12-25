@@ -681,7 +681,6 @@ class SutradhaarRemoteControl extends ChangeNotifier {
 
     await _loadCached();
     OneSignalService.instance.setTags({
-      'tier': _userTier,
       'build': '$_appBuildNumber',
     });
     _attachFirestoreListeners();
@@ -893,7 +892,6 @@ class SutradhaarRemoteControl extends ChangeNotifier {
       _directNotifications = const [];
       OneSignalService.instance.logout();
       OneSignalService.instance.setTags({
-        'tier': 'starter',
         'build': '$_appBuildNumber',
       });
       notifyListeners();
@@ -906,7 +904,6 @@ class SutradhaarRemoteControl extends ChangeNotifier {
     _sessionEstablishedAt = DateTime.now();
     OneSignalService.instance.login(user.uid);
     OneSignalService.instance.setTags({
-      'tier': _userTier,
       'build': '$_appBuildNumber',
     });
     notifyListeners();
@@ -1035,7 +1032,6 @@ class SutradhaarRemoteControl extends ChangeNotifier {
   void _applyUserDoc(Map<String, dynamic> data) {
     _userTier = normalizeTierString(data['tier']);
     unawaited(_saveCachedTier(_userTier));
-    OneSignalService.instance.setTag('tier', _userTier);
     _userStatus = data['status']?.toString() ?? 'active';
     _banType = data['banType']?.toString() ?? 'none';
     _banReason = data['banReason']?.toString();
@@ -1700,6 +1696,7 @@ class SutradhaarRemoteControl extends ChangeNotifier {
   }
 
   bool verifyQaBypassPin(String pin) {
+    if (kReleaseMode) return false;
     if (pin.trim() == '9427') {
       _qaBypassActive = true;
       notifyListeners();

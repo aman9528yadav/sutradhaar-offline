@@ -131,7 +131,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
       builder: (context, _) {
         final palette = ThemePalettes.resolve(
           ctrl.accentId,
-          ctrl.isDarkTheme,
+          widget.darkMode,
         );
         return PopScope(
           canPop: !_isStealthLocked,

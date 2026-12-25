@@ -907,6 +907,13 @@ class HabitHubController extends ChangeNotifier {
           decoded['settings'] as Map<String, dynamic>,
         );
       }
+      final globalRaw = prefs.getString('sutradhaar_settings_v1');
+      if (globalRaw != null && globalRaw.isNotEmpty) {
+        final g = jsonDecode(globalRaw);
+        if (g is Map && g['colorMode'] != null) {
+          _settings = _settings.copyWith(darkMode: g['colorMode'] == 'dark');
+        }
+      }
       notifyListeners();
       _checkScheduledAlerts();
     } catch (_) {

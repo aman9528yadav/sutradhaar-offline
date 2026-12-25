@@ -393,6 +393,31 @@ class _AppearanceSection extends StatelessWidget {
 
     return Column(
       children: [
+        SettingsSectionCard(
+          sectionLabel: 'App Theme',
+          tokens: t,
+          children: [
+            SettingToggleRow(
+              glyph: isDark ? AppGlyph.moon : AppGlyph.sun,
+              title: 'Dark Mode',
+              subtitle: isDark ? 'Dark theme active across app' : 'Light theme active across app',
+              value: isDark,
+              tokens: t,
+              onChanged: (val) {
+                controller.updateState(
+                  s.copyWith(
+                    colorMode: val ? AppColorMode.dark : AppColorMode.light,
+                  ),
+                  toastText: val ? 'Dark mode enabled' : 'Light mode enabled',
+                );
+                final dash = sutradhaarController;
+                if (dash != null && dash.isDark != val) {
+                  dash.toggleTheme();
+                }
+              },
+            ),
+          ],
+        ),
         if (sutradhaarController != null) ...[
           const SizedBox(height: 16),
 

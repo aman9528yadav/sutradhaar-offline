@@ -2654,6 +2654,11 @@ class ThemeToggleButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Global theme toggle is controlled from Dashboard Header & Settings → Appearance.
+    return const SizedBox.shrink();
+  }
+
+  Widget _legacyBuildUnused(BuildContext context) {
     return TactilePressButton(
       pressedScale: 0.94,
       onTap: onToggle,

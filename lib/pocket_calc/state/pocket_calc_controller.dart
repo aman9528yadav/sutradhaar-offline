@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../logic/calc_engine.dart';
@@ -116,7 +117,13 @@ class PocketCalcController extends ChangeNotifier {
       if (savedPalette != null) {
         _palette = PocketPaletteMeta.fromKey(savedPalette);
       }
-      if (prefs.containsKey(_prefDarkModeKey)) {
+      final globalRaw = prefs.getString('sutradhaar_settings_v1');
+      if (globalRaw != null && globalRaw.isNotEmpty) {
+        final g = jsonDecode(globalRaw);
+        if (g is Map && g['colorMode'] != null) {
+          _isDarkMode = g['colorMode'] == 'dark';
+        }
+      } else if (prefs.containsKey(_prefDarkModeKey)) {
         _isDarkMode = prefs.getBool(_prefDarkModeKey) ?? true;
       }
       final savedCurrency = prefs.getString(_prefCurrencyKey);

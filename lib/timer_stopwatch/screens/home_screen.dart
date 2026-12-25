@@ -310,9 +310,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                 onTap: ctrl.toggleMuted,
               ),
               const SizedBox(width: 6),
-              _HeaderCircleButton(
-                tokens: t,
-                glyph: ctrl.darkMode ? AppGlyph.sun : AppGlyph.moon,
+              if (false)
+                _HeaderCircleButton(
+                  tokens: t,
+                  glyph: ctrl.darkMode ? AppGlyph.sun : AppGlyph.moon,
                 iconColor: ctrl.darkMode
                     ? const Color(0xFFFBBF24)
                     : const Color(0xFF475569),

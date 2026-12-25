@@ -23,6 +23,7 @@ class _QrSuiteScreenState extends State<QrSuiteScreen> {
   @override
   void initState() {
     super.initState();
+    _controller.darkMode = widget.darkMode;
     if (widget.initialPayload != null && widget.initialPayload!.isNotEmpty) {
       _controller.updateField(() => _controller.textInput = widget.initialPayload!);
     }
@@ -192,9 +193,10 @@ class _QrSuiteShell extends StatelessWidget {
                                     Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: <Widget>[
-                                        InkWell(
-                                          borderRadius: BorderRadius.circular(12),
-                                          onTap: controller.toggleDarkMode,
+                                        if (false)
+                                          InkWell(
+                                            borderRadius: BorderRadius.circular(12),
+                                            onTap: controller.toggleDarkMode,
                                           child: Container(
                                             padding: const EdgeInsets.all(8),
                                             decoration: BoxDecoration(

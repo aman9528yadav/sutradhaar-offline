@@ -219,6 +219,11 @@ class MandiAppController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setDarkMode(bool dark) {
+    _themeMode = dark ? AppThemeMode.darkEmerald : AppThemeMode.light;
+    notifyListeners();
+  }
+
   void toggleThemeMode() {
     FeedbackService.lightTap();
     _themeMode = _themeMode == AppThemeMode.darkEmerald

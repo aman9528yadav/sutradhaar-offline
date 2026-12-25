@@ -134,8 +134,9 @@ class _ConverterHomeScreenState extends State<ConverterHomeScreen> {
                       ),
                     ),
                     const SizedBox(width: 8.0),
-                    SpringPressable(
-                      onTap: () => c.toggleDarkTheme(),
+                    if (false)
+                      SpringPressable(
+                        onTap: () => c.toggleDarkTheme(),
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 3.0),
                         decoration: BoxDecoration(

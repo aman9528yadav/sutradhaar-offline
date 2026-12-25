@@ -98,6 +98,37 @@ class VaultTokens extends ThemeExtension<VaultTokens> {
     dangerBar: Color(0xFFF43F5E),
   );
 
+  static const VaultTokens dark = VaultTokens(
+    canvasBg: Color(0xFF090D16),
+    shellBg: Color(0xFF0F172A),
+    surface: Color(0xFF111827),
+    surfaceSubtle: Color(0xFF1E293B),
+    surfaceHover: Color(0xFF1F2937),
+    border: Color(0xFF1F2937),
+    borderSubtle: Color(0xFF1E293B),
+    textPrimary: Color(0xFFF8FAFC),
+    textSecondary: Color(0xFFCBD5E1),
+    textMuted: Color(0xFF94A3B8),
+    accent: Color(0xFF6366F1),
+    accentDark: Color(0xFF4F46E5),
+    accentSoft: Color(0x266366F1),
+    accentBorder: Color(0x4D6366F1),
+    onAccent: Color(0xFFFFFFFF),
+    successBg: Color(0x1F10B981),
+    successText: Color(0xFF34D399),
+    successBorder: Color(0x4D10B981),
+    successBar: Color(0xFF10B981),
+    warningBg: Color(0x1FF59E0B),
+    warningText: Color(0xFFFBBF24),
+    warningBorder: Color(0x4DF59E0B),
+    warningBar: Color(0xFFF59E0B),
+    starFill: Color(0xFFFBBF24),
+    dangerBg: Color(0x1FEF4444),
+    dangerText: Color(0xFFFB7185),
+    dangerBorder: Color(0x4DEF4444),
+    dangerBar: Color(0xFFF43F5E),
+  );
+
   static VaultTokens of(BuildContext context) {
     return Theme.of(context).extension<VaultTokens>() ?? VaultTokens.light;
   }

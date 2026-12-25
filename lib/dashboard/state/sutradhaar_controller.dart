@@ -824,6 +824,19 @@ class SutradhaarController extends ChangeNotifier with WidgetsBindingObserver {
     SutradhaarFeedback.selection();
     _isDark = !_isDark;
     notifyListeners();
+    unawaited(_persistGlobalDarkMode(_isDark));
+  }
+
+  Future<void> _persistGlobalDarkMode(bool dark) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString('sutradhaar_settings_v1');
+      final map = raw != null && raw.isNotEmpty
+          ? Map<String, dynamic>.from(jsonDecode(raw) as Map)
+          : <String, dynamic>{};
+      map['colorMode'] = dark ? 'dark' : 'light';
+      await prefs.setString('sutradhaar_settings_v1', jsonEncode(map));
+    } catch (_) {}
   }
 
   void setNavIndex(int index) {

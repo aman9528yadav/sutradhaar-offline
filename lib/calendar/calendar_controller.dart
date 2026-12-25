@@ -193,7 +193,15 @@ class CalendarController extends ChangeNotifier {
       if (raw != null && raw.isNotEmpty) {
         final decoded = jsonDecode(raw);
         if (decoded is Map<String, dynamic>) {
-          if (decoded['darkMode'] is bool) darkMode = decoded['darkMode'] as bool;
+          final globalRaw = prefs.getString('sutradhaar_settings_v1');
+          if (globalRaw != null && globalRaw.isNotEmpty) {
+            final g = jsonDecode(globalRaw);
+            if (g is Map && g['colorMode'] != null) {
+              darkMode = g['colorMode'] == 'dark';
+            }
+          } else if (decoded['darkMode'] is bool) {
+            darkMode = decoded['darkMode'] as bool;
+          }
           final key = decoded['themeKey']?.toString();
           if (key != null) {
             for (final t in kAppThemes.values) {

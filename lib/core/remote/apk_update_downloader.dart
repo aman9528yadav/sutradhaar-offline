@@ -236,14 +236,21 @@ class ApkUpdateDownloader extends ChangeNotifier {
   }) async {
     if (isBusy) return;
 
+    const allowedHosts = <String>{
+      'github.com',
+      'releases.githubusercontent.com',
+      'objects.githubusercontent.com',
+      'play.google.com',
+    };
     final trimmedUrl = url.trim();
     final uri = Uri.tryParse(trimmedUrl);
     if (uri == null ||
         uri.scheme.toLowerCase() != 'https' ||
-        uri.host.isEmpty) {
+        uri.host.isEmpty ||
+        !allowedHosts.contains(uri.host.toLowerCase())) {
       _stage = ApkDownloadStage.error;
       _errorMessage =
-          'Invalid GitHub APK link. Admin must configure a valid HTTPS .apk download URL.';
+          'Untrusted or invalid APK link. Must be HTTPS on GitHub Releases or Google Play.';
       notifyListeners();
       return;
     }

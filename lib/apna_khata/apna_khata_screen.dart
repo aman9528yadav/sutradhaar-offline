@@ -241,8 +241,9 @@ class _PartyDetailLedgerView extends StatelessWidget {
                         ],
                       ),
                     ),
-                    IconButton(
-                      onPressed: controller.toggleTheme,
+                    if (false)
+                      IconButton(
+                        onPressed: controller.toggleTheme,
                       icon: KhataIcon(
                         name: tokens.isDark ? 'Sun' : 'Moon',
                         size: 16,
@@ -916,9 +917,10 @@ class _MainKhataShell extends StatelessWidget {
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        KhataPressScale(
-                          pressedScale: 0.95,
-                          onTap: controller.toggleTheme,
+                        if (false)
+                          KhataPressScale(
+                            pressedScale: 0.95,
+                            onTap: controller.toggleTheme,
                           child: Container(
                             padding: const EdgeInsets.all(8),
                             decoration: BoxDecoration(

@@ -25,7 +25,7 @@ class _WarrantyVaultScreenState extends State<WarrantyVaultScreen> {
   void initState() {
     super.initState();
     _controller = VaultController();
-    _controller.initialize();
+    _controller.initialize(globalDarkMode: widget.darkMode);
   }
 
   @override
@@ -39,7 +39,9 @@ class _WarrantyVaultScreenState extends State<WarrantyVaultScreen> {
     return AnimatedBuilder(
       animation: _controller,
       builder: (BuildContext context, Widget? child) {
-        final VaultThemeTokens t = _controller.tokens;
+        final VaultThemeTokens t = widget.darkMode
+            ? VaultThemeTokens.dark
+            : VaultThemeTokens.light;
         return Theme(
           data: t.toMaterialTheme(),
           child: _VaultShell(controller: _controller),
@@ -447,10 +449,11 @@ class _VaultShellState extends State<_VaultShell> {
                                 const SizedBox(height: 12),
                                 Row(
                                   children: <Widget>[
-                                    GestureDetector(
-                                      onTap: () => c.dispatch(
-                                        const ToggleDarkModeEvent(),
-                                      ),
+                                    if (false)
+                                      GestureDetector(
+                                        onTap: () => c.dispatch(
+                                          const ToggleDarkModeEvent(),
+                                        ),
                                       child: Container(
                                         constraints: const BoxConstraints(
                                           minHeight: 40,

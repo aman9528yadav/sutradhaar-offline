@@ -364,10 +364,17 @@ class HistoryController extends ChangeNotifier {
         }
       }
 
+      final globalRaw = prefs.getString('sutradhaar_settings_v1');
+      if (globalRaw != null && globalRaw.isNotEmpty) {
+        final g = jsonDecode(globalRaw);
+        if (g is Map && g['colorMode'] != null) {
+          _isDark = g['colorMode'] == 'dark';
+        }
+      }
       if (loaded.isNotEmpty) {
         _items = loaded;
-        notifyListeners();
       }
+      notifyListeners();
     } catch (_) {}
   }
 

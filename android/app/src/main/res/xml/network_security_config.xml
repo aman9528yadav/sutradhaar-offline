@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+  <base-config cleartextTrafficPermitted="false" />
+  <domain-config cleartextTrafficPermitted="false">
+    <domain includeSubdomains="true">firebasestorage.googleapis.com</domain>
+    <domain includeSubdomains="true">firestore.googleapis.com</domain>
+    <domain includeSubdomains="true">firebase.googleapis.com</domain>
+    <domain includeSubdomains="true">api.telegram.org</domain>
+    <domain includeSubdomains="true">github.com</domain>
+    <domain includeSubdomains="true">releases.githubusercontent.com</domain>
+    <domain includeSubdomains="true">objects.githubusercontent.com</domain>
+  </domain-config>
+</network-security-config>

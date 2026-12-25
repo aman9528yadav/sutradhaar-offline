@@ -164,8 +164,9 @@ class FloatingThemeSwitcher extends StatelessWidget {
                 )
               : const SizedBox.shrink(key: ValueKey('theme_popover_closed')),
         ),
-        PressScaleButton(
-          onTap: controller.toggleThemeMenu,
+        if (false)
+          PressScaleButton(
+            onTap: controller.toggleThemeMenu,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 200),
             height: 46,

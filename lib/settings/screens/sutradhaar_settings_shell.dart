@@ -324,7 +324,7 @@ class _SutradhaarSettingsShellState extends State<SutradhaarSettingsShell> {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (!hideChrome)
+                      if (false)
                         _HeaderIconButton(
                           glyph: state.colorMode == AppColorMode.dark
                               ? AppGlyph.sun

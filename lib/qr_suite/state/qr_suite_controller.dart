@@ -98,7 +98,15 @@ class QrSuiteController extends ChangeNotifier {
   Future<void> _loadPersistedState() async {
     try {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
-      darkMode = prefs.getBool(_darkModePrefsKey) ?? false;
+      final globalRaw = prefs.getString('sutradhaar_settings_v1');
+      if (globalRaw != null && globalRaw.isNotEmpty) {
+        final g = jsonDecode(globalRaw);
+        if (g is Map && g['colorMode'] != null) {
+          darkMode = g['colorMode'] == 'dark';
+        }
+      } else {
+        darkMode = prefs.getBool(_darkModePrefsKey) ?? false;
+      }
       final String? rawList = prefs.getString(_historyPrefsKey);
       if (rawList != null && rawList.isNotEmpty) {
         final List<dynamic> decoded = jsonDecode(rawList) as List<dynamic>;

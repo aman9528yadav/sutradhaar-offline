@@ -155,8 +155,9 @@ class _HomeViewState extends State<HomeView> {
                     ),
                   ),
                   const SizedBox(width: 6),
-                  GestureDetector(
-                    onTap: () => c.dispatch(const ToggleDarkModeEvent()),
+                  if (false)
+                    GestureDetector(
+                      onTap: () => c.dispatch(const ToggleDarkModeEvent()),
                     child: Container(
                       width: 40,
                       height: 40,

@@ -4494,7 +4494,7 @@ class _ArthaFlowScreenState extends State<ArthaFlowScreen> {
       child: AnimatedBuilder(
         animation: _controller,
         builder: (context, _) {
-          final isDark = _controller.state.settings.theme == 'dark' || widget.darkMode;
+          final isDark = widget.darkMode;
           return Theme(
             data: buildArthaTheme(isDark),
             child: Navigator(

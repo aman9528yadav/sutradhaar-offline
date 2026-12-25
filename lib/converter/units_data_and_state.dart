@@ -1452,7 +1452,17 @@ class ConverterController extends ChangeNotifier {
         if (map['palette'] is String && kThemePalettes.any((p) => p.id == map['palette'])) {
           palette = map['palette'] as String;
         }
-        darkTheme = map['darkTheme'] == true;
+        final globalRaw = _prefs?.getString('sutradhaar_settings_v1');
+        if (globalRaw != null && globalRaw.isNotEmpty) {
+          final g = jsonDecode(globalRaw);
+          if (g is Map && g['colorMode'] != null) {
+            darkTheme = g['colorMode'] == 'dark';
+          } else {
+            darkTheme = map['darkTheme'] == true;
+          }
+        } else {
+          darkTheme = map['darkTheme'] == true;
+        }
         hapticsEnabled = map['hapticsEnabled'] != false;
         soundEnabled = map['soundEnabled'] != false;
         FeedbackService.hapticsEnabled = hapticsEnabled;
