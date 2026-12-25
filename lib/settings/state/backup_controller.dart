@@ -273,6 +273,8 @@ class BackupController extends ChangeNotifier {
     return ok;
   }
 
+  static const int kMaxCloudBackups = 4;
+
   Future<void> refreshCatalog() async {
     if (currentUserId.isEmpty) {
       _catalog = const <BackupCatalogEntry>[];
@@ -280,7 +282,10 @@ class BackupController extends ChangeNotifier {
       return;
     }
     try {
-      _catalog = await BackupCatalog.loadForUser(currentUserId);
+      final loaded = await BackupCatalog.loadForUser(currentUserId);
+      _catalog = loaded.length > kMaxCloudBackups
+          ? loaded.take(kMaxCloudBackups).toList()
+          : loaded;
       if (_catalog.isEmpty) {
         _setStatus('No backups found for this account yet.');
       } else {

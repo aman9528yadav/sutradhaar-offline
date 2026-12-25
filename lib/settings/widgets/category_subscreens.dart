@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:hive_flutter/hive_flutter.dart';
+import '../../core/remote/sutradhaar_remote_control.dart';
 import '../../dashboard/models/dashboard_models.dart';
 import '../../dashboard/state/sutradhaar_controller.dart';
 import '../models/settings_models.dart';
@@ -98,54 +99,10 @@ class CategoryDetailBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = controller.tokens;
-    final meta = CategoryMetadata.byId(categoryId);
-    final badge = tokens.categoryColors(categoryId);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Category Sub-Screen Hero Banner
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: tokens.cardBackground,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: tokens.borderSubtle),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: badge.background,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                alignment: Alignment.center,
-                child: AppIcon(meta.glyph, size: 23, color: badge.foreground),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(meta.title, style: tokens.headingStyle(18)),
-                    const SizedBox(height: 3),
-                    Text(
-                      meta.subtitle,
-                      style: tokens.bodyStyle(
-                        12.5,
-                        weight: FontWeight.w400,
-                        color: tokens.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
         switch (categoryId) {
           SettingsCategoryId.general => _GeneralSection(controller: controller),
           SettingsCategoryId.appearance => _AppearanceSection(
@@ -186,88 +143,6 @@ class _GeneralSection extends StatelessWidget {
 
     return Column(
       children: [
-        SettingsSectionCard(
-          sectionLabel: 'Localization & Time',
-          tokens: t,
-          children: [
-            SettingSegmentedRow(
-              glyph: AppGlyph.globe,
-              title: 'App Language',
-              subtitle: 'Interface & AI default language (${s.language})',
-              options: const ['English', 'हिन्दी', 'मराठी', 'தமிழ்'],
-              selected: s.language,
-              onSelected: (val) => controller.updateState(
-                s.copyWith(language: val),
-                toastText: 'Language switched to $val',
-              ),
-              tokens: t,
-            ),
-            InkWell(
-              onTap: () => _showRegionPicker(context),
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: 15,
-                  vertical: t.rowVerticalPadding,
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(
-                        color: t.pillBackground,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      alignment: Alignment.center,
-                      child: AppIcon(AppGlyph.clock, size: 17, color: t.textSecondary),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Region & Timezone',
-                              style: t.bodyStyle(14, weight: FontWeight.w600)),
-                          const SizedBox(height: 2),
-                          Text('Formats dates & schedules',
-                              style: t.bodyStyle(12,
-                                  weight: FontWeight.w400, color: t.textSecondary)),
-                        ],
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: t.accentSoft,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        s.region,
-                        style: TextStyle(
-                          fontSize: 12 * t.textScaleFactor,
-                          fontWeight: FontWeight.w600,
-                          color: t.accent,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            SettingToggleRow(
-              glyph: AppGlyph.clock,
-              title: '24-Hour Time Format',
-              subtitle: s.use24HourFormat ? 'Example: 22:00' : 'Example: 10:00 PM',
-              value: s.use24HourFormat,
-              onChanged: (val) => controller.updateState(
-                s.copyWith(use24HourFormat: val),
-                toastText: val ? '24-hour clock enabled' : '12-hour AM/PM clock enabled',
-              ),
-              tokens: t,
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
         SettingsSectionCard(
           sectionLabel: 'Workspace & Interaction',
           tokens: t,
@@ -518,303 +393,6 @@ class _AppearanceSection extends StatelessWidget {
 
     return Column(
       children: [
-        // Color Mode Selector (Light vs Dark)
-        SettingsSectionCard(
-          sectionLabel: 'Color Mode',
-          tokens: t,
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(14),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _ColorModeCard(
-                      label: 'Light Mode',
-                      subtitle: 'Crisp daylight UI',
-                      glyph: AppGlyph.sun,
-                      selected: !isDark,
-                      previewBg: const Color(0xFFF8F9FA),
-                      previewCard: Colors.white,
-                      tokens: t,
-                      onTap: () => controller.updateState(
-                        s.copyWith(colorMode: AppColorMode.light),
-                        toastText: 'Switched to Light Mode',
-                        feedback: FeedbackKind.light,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _ColorModeCard(
-                      label: 'Dark Mode',
-                      subtitle: 'Low-glare night UI',
-                      glyph: AppGlyph.moon,
-                      selected: isDark,
-                      previewBg: const Color(0xFF0B0F19),
-                      previewCard: const Color(0xFF131A29),
-                      tokens: t,
-                      onTap: () => controller.updateState(
-                        s.copyWith(colorMode: AppColorMode.dark),
-                        toastText: 'Switched to Dark Mode',
-                        feedback: FeedbackKind.light,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-
-        // Contextual Light or Dark Surface Presets
-        SettingsSectionCard(
-          sectionLabel: isDark ? 'Dark Surface Preset' : 'Light Surface Preset',
-          tokens: t,
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(14),
-              child: isDark
-                  ? Row(
-                      children: [
-                        Expanded(
-                          child: _SurfacePresetChip(
-                            label: 'Midnight',
-                            swatchBg: const Color(0xFF0B0F19),
-                            swatchCard: const Color(0xFF131A29),
-                            selected: s.darkPreset == DarkSurfacePreset.midnightSlate,
-                            tokens: t,
-                            onTap: () => controller.updateState(
-                              s.copyWith(darkPreset: DarkSurfacePreset.midnightSlate),
-                              toastText: 'Surface: Midnight Slate',
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _SurfacePresetChip(
-                            label: 'Pure OLED',
-                            swatchBg: const Color(0xFF000000),
-                            swatchCard: const Color(0xFF0D1015),
-                            selected: s.darkPreset == DarkSurfacePreset.pureOled,
-                            tokens: t,
-                            onTap: () => controller.updateState(
-                              s.copyWith(darkPreset: DarkSurfacePreset.pureOled),
-                              toastText: 'Surface: Pure OLED Black',
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _SurfacePresetChip(
-                            label: 'Deep Indigo',
-                            swatchBg: const Color(0xFF0D0F21),
-                            swatchCard: const Color(0xFF161936),
-                            selected: s.darkPreset == DarkSurfacePreset.deepIndigo,
-                            tokens: t,
-                            onTap: () => controller.updateState(
-                              s.copyWith(darkPreset: DarkSurfacePreset.deepIndigo),
-                              toastText: 'Surface: Deep Indigo',
-                            ),
-                          ),
-                        ),
-                      ],
-                    )
-                  : Row(
-                      children: [
-                        Expanded(
-                          child: _SurfacePresetChip(
-                            label: 'Crisp Light',
-                            swatchBg: const Color(0xFFF8F9FA),
-                            swatchCard: const Color(0xFFFFFFFF),
-                            selected: s.lightPreset == LightSurfacePreset.crispLight,
-                            tokens: t,
-                            onTap: () => controller.updateState(
-                              s.copyWith(lightPreset: LightSurfacePreset.crispLight),
-                              toastText: 'Surface: Crisp Light',
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _SurfacePresetChip(
-                            label: 'Warm Paper',
-                            swatchBg: const Color(0xFFFAF7F2),
-                            swatchCard: const Color(0xFFFFFDF9),
-                            selected: s.lightPreset == LightSurfacePreset.warmPaper,
-                            tokens: t,
-                            onTap: () => controller.updateState(
-                              s.copyWith(lightPreset: LightSurfacePreset.warmPaper),
-                              toastText: 'Surface: Warm Paper',
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _SurfacePresetChip(
-                            label: 'Pure White',
-                            swatchBg: const Color(0xFFFFFFFF),
-                            swatchCard: const Color(0xFFF1F5F9),
-                            selected: s.lightPreset == LightSurfacePreset.pureWhite,
-                            tokens: t,
-                            onTap: () => controller.updateState(
-                              s.copyWith(lightPreset: LightSurfacePreset.pureWhite),
-                              toastText: 'Surface: Pure White',
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-
-        // Brand Accent Color & Typography
-        SettingsSectionCard(
-          sectionLabel: 'Brand Accent & Density',
-          tokens: t,
-          children: [
-            Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: 15,
-                vertical: t.rowVerticalPadding,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 34,
-                        height: 34,
-                        decoration: BoxDecoration(
-                          color: t.accentSoft,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        alignment: Alignment.center,
-                        child: AppIcon(AppGlyph.palette, size: 17, color: t.accent),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('Brand Accent',
-                                style: t.bodyStyle(14, weight: FontWeight.w600)),
-                            const SizedBox(height: 2),
-                            Text(
-                              'Active: ${SutradhaarThemeTokens.accentLabel(s.accentPreset)}',
-                              style: t.bodyStyle(12,
-                                  weight: FontWeight.w400, color: t.textSecondary),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: AccentPreset.values.map((preset) {
-                      final Color swatchColor =
-                          SutradhaarThemeTokens.resolveAccentColor(preset, isDark);
-                      final bool active = s.accentPreset == preset;
-                      return GestureDetector(
-                        onTap: () => controller.updateState(
-                          s.copyWith(accentPreset: preset),
-                          toastText:
-                              'Accent changed to ${SutradhaarThemeTokens.accentLabel(preset)}',
-                        ),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 180),
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 7),
-                          decoration: BoxDecoration(
-                            color: active
-                                ? swatchColor.withValues(alpha: 0.14)
-                                : t.pillBackground,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: active ? swatchColor : t.borderSubtle,
-                              width: active ? 1.5 : 1,
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Container(
-                                width: 16,
-                                height: 16,
-                                decoration: BoxDecoration(
-                                  color: swatchColor,
-                                  shape: BoxShape.circle,
-                                ),
-                                alignment: Alignment.center,
-                                child: active
-                                    ? const AppIcon(
-                                        AppGlyph.check,
-                                        size: 11,
-                                        color: Colors.white,
-                                      )
-                                    : null,
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                SutradhaarThemeTokens.accentLabel(preset),
-                                style: TextStyle(
-                                  fontSize: 11.5 * t.textScaleFactor,
-                                  fontWeight:
-                                      active ? FontWeight.w700 : FontWeight.w500,
-                                  color: active ? swatchColor : t.textSecondary,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    }).toList(),
-                  ),
-                ],
-              ),
-            ),
-            SettingSegmentedRow(
-              glyph: AppGlyph.type,
-              title: 'Text Size',
-              subtitle: 'Scales headings & body labels',
-              options: const ['Small', 'Default', 'Large'],
-              selected: switch (s.textScale) {
-                TextScalePreset.small => 'Small',
-                TextScalePreset.standard => 'Default',
-                TextScalePreset.large => 'Large',
-              },
-              onSelected: (val) {
-                final preset = switch (val) {
-                  'Small' => TextScalePreset.small,
-                  'Large' => TextScalePreset.large,
-                  _ => TextScalePreset.standard,
-                };
-                controller.updateState(
-                  s.copyWith(textScale: preset),
-                  toastText: 'Text size set to $val',
-                );
-              },
-              tokens: t,
-            ),
-            SettingToggleRow(
-              glyph: AppGlyph.layoutGrid,
-              title: 'Compact Card Spacing',
-              subtitle: 'Tighter vertical margins to show more items',
-              value: s.compactSpacing,
-              onChanged: (val) => controller.updateState(
-                s.copyWith(compactSpacing: val),
-                toastText:
-                    val ? 'Compact density enabled' : 'Comfortable density restored',
-              ),
-              tokens: t,
-            ),
-          ],
-        ),
         if (sutradhaarController != null) ...[
           const SizedBox(height: 16),
 
@@ -1267,22 +845,6 @@ class _NotificationsSectionState extends State<_NotificationsSection> {
             ),
           ],
         ),
-        const SizedBox(height: 16),
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: _fireTestNotification,
-                icon: const Icon(Icons.notifications_active_rounded, size: 18),
-                label: const Text('Send Test Notification Now'),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                ),
-              ),
-            ),
-          ],
-        ),
       ],
     );
   }
@@ -1448,161 +1010,343 @@ class _StorageSectionState extends State<_StorageSection> {
     final t = c.tokens;
 
     return ListenableBuilder(
-      listenable: c,
+      listenable: Listenable.merge([c, SutradhaarRemoteControl.instance]),
       builder: (context, _) {
-        final totalFormatted = c.formatBytes(c.totalStorageBytes);
+        final remote = SutradhaarRemoteControl.instance;
+        if (!remote.isUserLoggedIn) {
+          return Container(
+            padding: const EdgeInsets.all(22),
+            decoration: BoxDecoration(
+              color: t.cardBackground,
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: t.borderSubtle, width: 1.1),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: t.accentSoft,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    alignment: Alignment.center,
+                    child: AppIcon(AppGlyph.lock, size: 22, color: t.accent),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  'Sign in required',
+                  textAlign: TextAlign.center,
+                  style: t.bodyStyle(16, weight: FontWeight.w800),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Log in to access Storage & Data Backup (Local export and Cloud Backup both require an account).',
+                  textAlign: TextAlign.center,
+                  style: t.bodyStyle(12.5, color: t.textSecondary),
+                ),
+              ],
+            ),
+          );
+        }
+        final isPaidPlan = remote.userTier != 'starter';
+        final totalBytes = c.totalStorageBytes;
+        final safeTotal = totalBytes > 0 ? totalBytes.toDouble() : 1.0;
+        final docsFlex = ((c.docsStorageBytes / safeTotal) * 100).round().clamp(1, 100);
+        final cacheFlex = ((c.cacheStorageBytes / safeTotal) * 100).round().clamp(1, 100);
+        final appFlex = ((c.appDataStorageBytes / safeTotal) * 100).round().clamp(1, 100);
+
+        final totalFormatted = c.formatBytes(totalBytes);
         final docsFormatted = c.formatBytes(c.docsStorageBytes);
         final cacheFormatted = c.formatBytes(c.cacheStorageBytes);
         final appDataFormatted = c.formatBytes(c.appDataStorageBytes);
 
         return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Storage Breakdown Card
-            SettingsSectionCard(
-              sectionLabel: 'Local Device Storage',
-              tokens: t,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.all(15),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+            // 1. Hero Storage Card
+            Container(
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                color: t.cardBackground,
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(color: t.borderSubtle, width: 1.1),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text('Sutradhaar Storage Footprint',
-                              style: t.bodyStyle(14, weight: FontWeight.w600)),
-                          Text(
-                            totalFormatted,
-                            style: TextStyle(
-                              fontSize: 13 * t.textScaleFactor,
-                              fontWeight: FontWeight.w700,
-                              color: t.accent,
-                            ),
-                          ),
-                        ],
+                      Text(
+                        'ON-DEVICE STORAGE',
+                        style: TextStyle(
+                          fontSize: 10.5 * t.textScaleFactor,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.7,
+                          color: t.textMuted,
+                        ),
                       ),
-                      const SizedBox(height: 12),
-                      Wrap(
-                        spacing: 12,
-                        runSpacing: 8,
-                        alignment: WrapAlignment.spaceBetween,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          _LegendDot(
-                            color: t.accent,
-                            label: 'Docs: $docsFormatted',
-                            tokens: t,
-                          ),
-                          _LegendDot(
-                            color: const Color(0xFFF59E0B),
-                            label: 'Cache: $cacheFormatted',
-                            tokens: t,
-                          ),
-                          _LegendDot(
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: t.success.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          'Offline â€¢ Local',
+                          style: TextStyle(
+                            fontSize: 10.5 * t.textScaleFactor,
+                            fontWeight: FontWeight.w700,
                             color: t.success,
-                            label: 'App Data: $appDataFormatted',
-                            tokens: t,
                           ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-                      Wrap(
-                        spacing: 12,
-                        runSpacing: 8,
-                        alignment: WrapAlignment.spaceBetween,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          TextButton.icon(
-                            onPressed: c.calculateRealStorage,
-                            icon: Icon(Icons.refresh_rounded, size: 14, color: t.accent),
-                            label: Text(
-                              'Refresh Storage',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: t.accent,
-                              ),
-                            ),
-                          ),
-                          ElevatedButton.icon(
-                            onPressed: c.clearCache,
-                            icon: AppIcon(AppGlyph.trash, size: 14, color: Colors.white),
-                            label: const Text('Clear Cache'),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFFF59E0B),
-                              foregroundColor: Colors.white,
-                              elevation: 0,
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
                     ],
                   ),
-                ),
-                SettingToggleRow(
-                  glyph: AppGlyph.hardDrive,
-                  title: 'Auto Cache Maintenance (50 MB)',
-                  subtitle: 'Auto-clears temporary file caches when size exceeds 50 MB',
-                  value: c.state.autoClearCache50MB,
-                  tokens: t,
-                  onChanged: (val) => c.updateState(
-                    c.state.copyWith(autoClearCache50MB: val),
-                    toastText: val
-                        ? 'Auto cache maintenance enabled (50 MB limit)'
-                        : 'Auto cache maintenance disabled',
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-
-            // Backup & Restore
-            SettingsSectionCard(
-              sectionLabel: 'Backup & Restore',
-              tokens: t,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(15, 4, 15, 10),
-                  child: Text(
-                    'Exports everything stored locally as one JSON file. Supports optional AES password encryption for secure sharing across devices. '
-                    'Password Vault secure data and image attachments are not included. Restore replaces current data; a safety snapshot is saved first.',
-                    style: t.bodyStyle(11.5, weight: FontWeight.w400, color: t.textSecondary),
-                  ),
-                ),
-                _ActionRow(
-                  glyph: AppGlyph.save,
-                  title: 'Backup Now',
-                  subtitle: 'Export data with optional password encryption',
-                  tokens: t,
-                  onTap: () => _showBackupPasswordDialog(context, c),
-                ),
-                _ActionRow(
-                  glyph: AppGlyph.rotateCcw,
-                  title: 'Restore from Backup',
-                  subtitle: 'Pick a Sutradhaar backup JSON (plain or encrypted) to restore',
-                  isDanger: true,
-                  tokens: t,
-                  onTap: () => _handleRestoreTap(context, c),
-                ),
-                _ActionRow(
-                  glyph: AppGlyph.shield,
-                  title: 'Cloud Backup',
-                  subtitle: 'Sutradhaar database securely stores encrypted data',
-                  tokens: t,
-                  onTap: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const TelegramBackupScreen(),
+                  const SizedBox(height: 8),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        totalFormatted,
+                        style: TextStyle(
+                          fontSize: 28 * t.textScaleFactor,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: -0.6,
+                          color: t.textPrimary,
+                        ),
                       ),
-                    );
-                  },
-                ),
-              ],
+                      const SizedBox(width: 8),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 5),
+                        child: Text(
+                          'used',
+                          style: t.bodyStyle(13, weight: FontWeight.w500, color: t.textSecondary),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(999),
+                    child: SizedBox(
+                      height: 10,
+                      child: Row(
+                        children: [
+                          Expanded(
+                            flex: docsFlex,
+                            child: Container(color: t.accent),
+                          ),
+                          const SizedBox(width: 2),
+                          Expanded(
+                            flex: cacheFlex,
+                            child: Container(color: const Color(0xFFF59E0B)),
+                          ),
+                          const SizedBox(width: 2),
+                          Expanded(
+                            flex: appFlex,
+                            child: Container(color: t.success),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Wrap(
+                    spacing: 14,
+                    runSpacing: 8,
+                    children: [
+                      _LegendDot(color: t.accent, label: 'Docs & Media: $docsFormatted', tokens: t),
+                      _LegendDot(color: const Color(0xFFF59E0B), label: 'Cache: $cacheFormatted', tokens: t),
+                      _LegendDot(color: t.success, label: 'Vault & Data: $appDataFormatted', tokens: t),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: c.calculateRealStorage,
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(42),
+                            side: BorderSide(color: t.borderSubtle),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          icon: Icon(Icons.refresh_rounded, size: 16, color: t.accent),
+                          label: Text(
+                            'Refresh',
+                            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: t.textPrimary),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: FilledButton.icon(
+                          onPressed: c.clearCache,
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size.fromHeight(42),
+                            backgroundColor: const Color(0xFFF59E0B),
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          icon: AppIcon(AppGlyph.trash, size: 15, color: Colors.white),
+                          label: const Text(
+                            'Clear Cache',
+                            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Divider(height: 1, color: t.borderSubtle),
+                  SettingToggleRow(
+                    glyph: AppGlyph.hardDrive,
+                    title: 'Auto Cache Cleanup (50 MB)',
+                    subtitle: 'Auto-clears temporary cache above 50 MB',
+                    value: c.state.autoClearCache50MB,
+                    tokens: t,
+                    onChanged: (val) => c.updateState(
+                      c.state.copyWith(autoClearCache50MB: val),
+                      toastText: val
+                          ? 'Auto cache maintenance enabled (50 MB limit)'
+                          : 'Auto cache maintenance disabled',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            // 2. Unified Cloud Backup & File Manager Card
+            Container(
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                color: t.cardBackground,
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(color: t.borderSubtle, width: 1.1),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: t.accentSoft,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        alignment: Alignment.center,
+                        child: AppIcon(AppGlyph.shield, size: 19, color: t.accent),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Cloud Backup & Sync',
+                              style: t.bodyStyle(15, weight: FontWeight.w800),
+                            ),
+                            Text(
+                              'Encrypted backup, import & local file export',
+                              style: t.bodyStyle(11.5, color: t.textSecondary),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  FilledButton.icon(
+                    onPressed: () {
+                      if (!isPaidPlan) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Cloud Backup is a Pro / Parivaar / Founder feature. Starter includes Save to Local.',
+                            ),
+                          ),
+                        );
+                        return;
+                      }
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const TelegramBackupScreen(),
+                        ),
+                      );
+                    },
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(48),
+                      backgroundColor: isPaidPlan ? t.accent : t.pillBackground,
+                      foregroundColor: isPaidPlan ? Colors.white : t.textSecondary,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    icon: Icon(
+                      isPaidPlan ? Icons.cloud_done_rounded : Icons.lock_rounded,
+                      size: 18,
+                    ),
+                    label: Text(
+                      isPaidPlan
+                          ? 'Open Cloud Backup (Max 4 Latest)'
+                          : 'Cloud Backup (Pro Plan Only)',
+                      style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => _showBackupPasswordDialog(context, c),
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(44),
+                            side: BorderSide(color: t.borderSubtle),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          icon: AppIcon(AppGlyph.save, size: 15, color: t.accent),
+                          label: Text(
+                            'Save to Local',
+                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: t.textPrimary),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => _handleRestoreTap(context, c),
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(44),
+                            side: BorderSide(color: t.danger.withValues(alpha: 0.35)),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          icon: AppIcon(AppGlyph.rotateCcw, size: 15, color: t.danger),
+                          label: Text(
+                            'Import / Restore',
+                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: t.danger),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ],
         );
@@ -1881,7 +1625,7 @@ class _HiddenSection extends StatelessWidget {
     await _showSetOrResetPinDialog(
       context,
       title: 'Reset Hidden Vault PIN',
-      subtitle: 'Identity verified. Set a new 4–6 digit PIN for your Hidden Vault.',
+      subtitle: 'Identity verified. Set a new 4â€“6 digit PIN for your Hidden Vault.',
     );
   }
 
@@ -1950,7 +1694,7 @@ class _HiddenSection extends StatelessWidget {
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                   style: TextStyle(fontSize: 14, color: t.textPrimary),
                   decoration: InputDecoration(
-                    labelText: 'New Vault PIN (4–6 digits)',
+                    labelText: 'New Vault PIN (4â€“6 digits)',
                     counterText: '',
                     isDense: true,
                     border: OutlineInputBorder(
@@ -1982,7 +1726,7 @@ class _HiddenSection extends StatelessWidget {
                     final pin = newPinCtrl.text.trim();
                     final confirm = confirmPinCtrl.text.trim();
                     if (pin.length < 4 || pin.length > 6) {
-                      setState(() => errorText = 'PIN must be 4–6 digits');
+                      setState(() => errorText = 'PIN must be 4â€“6 digits');
                       return;
                     }
                     if (pin != confirm) {
@@ -2186,7 +1930,7 @@ class _HiddenSection extends StatelessWidget {
       await _showSetOrResetPinDialog(
         context,
         title: 'Set Hidden Vault PIN',
-        subtitle: 'No Vault PIN is set yet. Create a 4–6 digit PIN.',
+        subtitle: 'No Vault PIN is set yet. Create a 4â€“6 digit PIN.',
       );
       return;
     }
@@ -2265,7 +2009,7 @@ class _HiddenSection extends StatelessWidget {
                     _showSetOrResetPinDialog(
                       context,
                       title: 'Set New Vault PIN',
-                      subtitle: 'Choose a new 4–6 digit PIN for your Hidden Vault.',
+                      subtitle: 'Choose a new 4â€“6 digit PIN for your Hidden Vault.',
                     );
                   },
                   style: FilledButton.styleFrom(
@@ -2348,7 +2092,7 @@ class _HiddenSection extends StatelessWidget {
                       controller.updateState(
                         s.copyWith(hiddenVaultStealthMode: val),
                         toastText: val
-                            ? 'Stealth Mode ON — enter [PIN] = in Calculator to unlock'
+                            ? 'Stealth Mode ON â€” enter [PIN] = in Calculator to unlock'
                             : 'Stealth Mode OFF',
                         feedback: FeedbackKind.success,
                       );

@@ -4221,6 +4221,44 @@ class _AuthFormScreenState extends State<AuthFormScreen> {
                     }
                   },
                 ),
+                if (!isRegister && c.isLoginLocked) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 14),
+                    decoration: BoxDecoration(
+                      color: const Color(0x1AEF4444),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: const Color(0x4DEF4444)),
+                    ),
+                    child: Column(
+                      children: [
+                        const Text(
+                          'Too many wrong passwords',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFFEF4444),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          c.loginCountdownLabel,
+                          style: const TextStyle(
+                            fontSize: 28,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 1.5,
+                            color: Color(0xFFEF4444),
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Please wait before trying again',
+                          style: TextStyle(fontSize: 11, color: t.textMuted),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 if (isRegister && c.password.isNotEmpty) ...[
                   const SizedBox(height: 10),
                   Container(

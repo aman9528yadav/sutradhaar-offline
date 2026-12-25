@@ -1,5 +1,14 @@
+import 'dart:convert';
+import 'dart:io';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_quill/flutter_quill.dart' as quill;
+import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../../notifications/app_notification_hub.dart';
 import '../models/note_models.dart';
 import '../services/feedback_service.dart';
 import '../state/notes_controller.dart';
@@ -29,6 +38,7 @@ class NoteEditorScreen extends StatefulWidget {
 class _NoteEditorScreenState extends State<NoteEditorScreen> {
   late final TextEditingController _titleController;
   late final _MarkdownTextEditingController _bodyController;
+  late quill.QuillController _quillController;
   late final FocusNode _bodyFocus;
 
   final List<NoteHistorySnapshot> _undoStack = [];
@@ -44,6 +54,8 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
   bool _focusMode = false;
   bool _slashBarOpen = false;
   String _pulseAccount = 'Bank';
+  List<Map<String, String>> _attachments = [];
+  List<List<List<String>>> _tables = [];
 
   @override
   void initState() {
@@ -51,6 +63,351 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     _titleController = TextEditingController(text: widget.note.title);
     _bodyController = _MarkdownTextEditingController(text: widget.note.body);
     _bodyFocus = FocusNode();
+    _quillController = _buildQuillController(widget.note);
+    _loadAttachments();
+    _loadTables();
+  }
+
+  Future<void> _loadTables() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString('note_tables_${widget.note.id}');
+      if (raw == null || raw.isEmpty || !mounted) return;
+      final decoded = jsonDecode(raw) as List;
+      final parsed = decoded
+          .map((t) => (t as List)
+              .map((r) => (r as List).map((c) => c.toString()).toList())
+              .toList())
+          .toList();
+      if (mounted) setState(() => _tables = parsed);
+    } catch (_) {}
+  }
+
+  Future<void> _saveTables() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('note_tables_${widget.note.id}', jsonEncode(_tables));
+    } catch (_) {}
+  }
+
+  void _insertTable(int rows, int cols) {
+    final table = List.generate(rows, (_) => List.generate(cols, (_) => ''));
+    setState(() => _tables = [..._tables, table]);
+    _saveTables();
+  }
+
+  Future<void> _showTablePickerDialog() async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Insert Table'),
+        content: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final preset in const [(2, 2), (3, 2), (3, 3), (4, 3)])
+              ActionChip(
+                label: Text('${preset.$1} × ${preset.$2}'),
+                onPressed: () {
+                  Navigator.of(ctx).pop();
+                  _insertTable(preset.$1, preset.$2);
+                },
+              ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showTemplatesSheet() async {
+    const templates = <String, String>{
+      'Daily To-Do': 'TODAY\'S TASKS\n• Morning priority\n• Follow up\n• Evening review\n',
+      'Expense Sheet': 'EXPENSE SHEET\nItem | Qty | Amount\nTotal = \n',
+      'Shopping List': 'SHOPPING LIST\n• Milk\n• Vegetables\n• Fruits\n',
+      'Meeting Notes': 'MEETING NOTES\nDate: \nAttendees: \nKey Points:\n• \nAction Items:\n• \n',
+    };
+    await showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final entry in templates.entries)
+              ListTile(
+                leading: const Icon(Icons.note_add_outlined),
+                title: Text(entry.key),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  final pos = _quillController.selection.baseOffset
+                      .clamp(0, _quillController.document.length - 1);
+                  _quillController.document.insert(pos, '\n${entry.value}');
+                  _quillController.updateSelection(
+                    TextSelection.collapsed(offset: pos + entry.value.length + 1),
+                    quill.ChangeSource.local,
+                  );
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showFindReplaceDialog() async {
+    final findCtrl = TextEditingController();
+    final replaceCtrl = TextEditingController();
+    int matchCount = 0;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setState) => AlertDialog(
+          title: const Text('Find & Replace'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: findCtrl,
+                autofocus: true,
+                decoration: InputDecoration(
+                  labelText: 'Find',
+                  helperText: findCtrl.text.isEmpty ? null : '$matchCount match(es)',
+                  isDense: true,
+                  border: const OutlineInputBorder(),
+                ),
+                onChanged: (q) {
+                  final text = _quillController.document.toPlainText();
+                  final count = q.isEmpty
+                      ? 0
+                      : RegExp(RegExp.escape(q), caseSensitive: false)
+                          .allMatches(text)
+                          .length;
+                  setState(() => matchCount = count);
+                },
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: replaceCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Replace with',
+                  isDense: true,
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Close'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final q = findCtrl.text;
+                if (q.isEmpty) return;
+                final plain = _quillController.document.toPlainText();
+                final updated = plain.replaceAll(q, replaceCtrl.text);
+                _quillController.document.replace(0, plain.length - 1, updated.trimRight());
+                Navigator.of(ctx).pop();
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('Replaced $matchCount occurrence(s).')),
+                );
+              },
+              child: const Text('Replace All'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _scheduleNoteReminder() async {
+    final now = DateTime.now();
+    final date = await showDatePicker(
+      context: context,
+      initialDate: now,
+      firstDate: now,
+      lastDate: now.add(const Duration(days: 365)),
+    );
+    if (date == null || !mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(now.add(const Duration(hours: 1))),
+    );
+    if (time == null || !mounted) return;
+    final scheduled = DateTime(date.year, date.month, date.day, time.hour, time.minute);
+    if (!scheduled.isAfter(now)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please pick a future date and time.')),
+      );
+      return;
+    }
+    final title = _titleController.text.trim().isNotEmpty
+        ? _titleController.text.trim()
+        : 'Note Reminder';
+    await AppNotificationHub.instance.scheduleExact(
+      id: widget.note.id.hashCode.abs() % 800000 + 50000,
+      title: title,
+      body: _quillController.document.toPlainText().trim(),
+      scheduledTime: scheduled,
+      channelId: AppNotificationHub.channelCalendar,
+      channelName: 'Sutradhaar Notes',
+    );
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Reminder scheduled!')),
+      );
+    }
+  }
+
+  void _shareCleanNote() {
+    final buf = StringBuffer();
+    if (_titleController.text.trim().isNotEmpty) {
+      buf.writeln(_titleController.text.trim());
+      buf.writeln();
+    }
+    buf.writeln(_quillController.document.toPlainText().trim());
+    for (final tbl in _tables) {
+      buf.writeln();
+      for (final row in tbl) {
+        buf.writeln(row.join(' | '));
+      }
+    }
+    Share.share(buf.toString().trim());
+  }
+
+  Future<void> _loadAttachments() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString('note_attachments_${widget.note.id}');
+      if (raw == null || raw.isEmpty || !mounted) return;
+      final list = (jsonDecode(raw) as List)
+          .whereType<Map>()
+          .map((m) => m.map((k, v) => MapEntry(k.toString(), v.toString())))
+          .toList();
+      if (mounted) setState(() => _attachments = list);
+    } catch (_) {}
+  }
+
+  Future<void> _saveAttachments() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        'note_attachments_${widget.note.id}',
+        jsonEncode(_attachments),
+      );
+    } catch (_) {}
+  }
+
+  Future<void> _pickImage({ImageSource source = ImageSource.gallery}) async {
+    try {
+      final picked = await ImagePicker().pickImage(source: source);
+      if (picked == null) return;
+      final dir = await getApplicationDocumentsDirectory();
+      final ext = picked.name.contains('.') ? picked.name.split('.').last : 'jpg';
+      final dest = File('${dir.path}/note_img_${DateTime.now().millisecondsSinceEpoch}.$ext');
+      await File(picked.path).copy(dest.path);
+      if (!mounted) return;
+      setState(() {
+        _attachments = [
+          ..._attachments,
+          {'type': 'image', 'name': picked.name, 'path': dest.path},
+        ];
+      });
+      await _saveAttachments();
+    } catch (_) {}
+  }
+
+  void _removeAttachmentAt(int index) {
+    final path = _attachments[index]['path'] ?? '';
+    if (path.isNotEmpty) {
+      try {
+        final f = File(path);
+        if (f.existsSync()) f.deleteSync();
+      } catch (_) {}
+    }
+    setState(() => _attachments.removeAt(index));
+    _saveAttachments();
+  }
+
+  String? _checklistProgressLabel() {
+    final ops = _quillController.document.toDelta().toJson();
+    int total = 0;
+    int done = 0;
+    for (final op in ops) {
+      final attrs = op['attributes'];
+      if (attrs is Map && attrs.containsKey('list')) {
+        final v = attrs['list'];
+        if (v == 'checked') {
+          total++;
+          done++;
+        } else if (v == 'unchecked') {
+          total++;
+        }
+      }
+    }
+    if (total == 0) return null;
+    return '$done/$total done';
+  }
+
+  Future<void> _pickDocument() async {
+    try {
+      final result = await FilePicker.platform.pickFiles(type: FileType.any);
+      final file = result?.files.single;
+      if (file == null || file.path == null) return;
+      final dir = await getApplicationDocumentsDirectory();
+      final dest = File('${dir.path}/note_doc_${DateTime.now().millisecondsSinceEpoch}_${file.name}');
+      await File(file.path!).copy(dest.path);
+      if (!mounted) return;
+      setState(() {
+        _attachments = [
+          ..._attachments,
+          {'type': 'doc', 'name': file.name, 'path': dest.path},
+        ];
+      });
+      await _saveAttachments();
+    } catch (_) {}
+  }
+
+  quill.QuillController _buildQuillController(NoteItem note) {
+    quill.Document doc;
+    final rawDelta = note.bodyDeltaJson;
+    if (rawDelta != null && rawDelta.isNotEmpty) {
+      try {
+        doc = quill.Document.fromJson(jsonDecode(rawDelta) as List<dynamic>);
+      } catch (_) {
+        doc = note.body.isEmpty
+            ? quill.Document()
+            : (quill.Document()..insert(0, note.body));
+      }
+    } else {
+      doc = note.body.isEmpty
+          ? quill.Document()
+          : (quill.Document()..insert(0, note.body));
+    }
+    final qc = quill.QuillController(
+      document: doc,
+      selection: const TextSelection.collapsed(offset: 0),
+    );
+    qc.addListener(_onQuillChanged);
+    return qc;
+  }
+
+  void _onQuillChanged() {
+    final plain = _quillController.document.toPlainText().trimRight();
+    final deltaJson = jsonEncode(_quillController.document.toDelta().toJson());
+    if (_bodyController.text != plain) {
+      _bodyController.text = plain;
+    }
+    widget.controller.updateNote(
+      widget.note.id,
+      (n) => n.copyWith(body: plain, bodyDeltaJson: deltaJson),
+    );
   }
 
   @override
@@ -59,6 +416,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     if (oldWidget.note.id != widget.note.id) {
       _titleController.text = widget.note.title;
       _bodyController.text = widget.note.body;
+      _focusMode = false;
       _undoStack.clear();
       _redoStack.clear();
     } else {
@@ -73,8 +431,80 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     }
   }
 
+  Future<void> _showQuickCalcDialog(BuildContext context) async {
+    final exprCtrl = TextEditingController();
+    String? resultText;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setState) => AlertDialog(
+          title: const Text('Quick Note Calc'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: exprCtrl,
+                autofocus: true,
+                decoration: const InputDecoration(
+                  hintText: 'e.g. 250 + 180 or 1200 * 18%',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+                onChanged: (raw) {
+                  final cleaned = raw.trim().replaceAll(',', '');
+                  if (cleaned.isEmpty) {
+                    setState(() => resultText = null);
+                    return;
+                  }
+                  final out =
+                      NoteEvaluators.evaluateLinesWithEquals('$cleaned=');
+                  final idx = out.text.lastIndexOf('=');
+                  final val = idx >= 0
+                      ? out.text.substring(idx + 1).trim()
+                      : '';
+                  setState(() => resultText = val.isNotEmpty ? val : null);
+                },
+              ),
+              if (resultText != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  '= $resultText',
+                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: resultText == null
+                  ? null
+                  : () {
+                      final insertText = '${exprCtrl.text.trim()} = $resultText ';
+                      final pos = _quillController.selection.baseOffset
+                          .clamp(0, _quillController.document.length - 1);
+                      _quillController.document.insert(pos, insertText);
+                      _quillController.updateSelection(
+                        TextSelection.collapsed(offset: pos + insertText.length),
+                        quill.ChangeSource.local,
+                      );
+                      Navigator.of(ctx).pop();
+                    },
+              child: const Text('Insert'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   void dispose() {
+    _quillController.removeListener(_onQuillChanged);
+    _quillController.dispose();
     _titleController.dispose();
     _bodyController.dispose();
     _bodyFocus.dispose();
@@ -295,7 +725,8 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
       children: [
         Column(
           children: [
-            if (!_focusMode)
+            // Old duplicate bottom bar replaced by top QuillSimpleToolbar + Quick Insert strip
+            if (false)
               AnimatedContainer(
                 duration: const Duration(milliseconds: 200),
                 height: 54,
@@ -874,42 +1305,370 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
 
                     const SizedBox(height: 14),
 
-                    TextField(
-                      controller: _bodyController,
-                      focusNode: _bodyFocus,
-                      maxLines: null,
-                      minLines: 9,
-                      onChanged: (val) {
-                        if (_undoStack.isEmpty) _pushHistory();
-                        c.updateNote(note.id, (n) => n.copyWith(body: val));
-                        if (val.endsWith('/') && !_slashBarOpen) {
-                          setState(() => _slashBarOpen = true);
-                        } else if (!val.endsWith('/') && _slashBarOpen) {
-                          setState(() => _slashBarOpen = false);
-                        }
-                      },
-                      style: TextStyle(
-                        fontSize: _fontSize,
-                        height: 1.55,
-                        fontWeight:
-                            _isBold ? FontWeight.w700 : FontWeight.w400,
-                        fontStyle:
-                            _isItalic ? FontStyle.italic : FontStyle.normal,
-                        decoration: TextDecoration.combine([
-                          if (_isUnderline) TextDecoration.underline,
-                          if (_isStrike) TextDecoration.lineThrough,
-                        ]),
-                        color: t.textPrimary,
+                    if (!_focusMode) ...[
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: t.surfaceSubtle.withValues(alpha: 0.7),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: t.border),
+                        ),
+                        child: quill.QuillSimpleToolbar(
+                          controller: _quillController,
+                          config: const quill.QuillSimpleToolbarConfig(
+                            showFontFamily: false,
+                            showFontSize: false,
+                            showSearchButton: false,
+                            showSubscript: false,
+                            showSuperscript: false,
+                            showInlineCode: true,
+                            showCodeBlock: true,
+                            showQuote: true,
+                            showLink: true,
+                            showUndo: true,
+                            showRedo: true,
+                            showBoldButton: true,
+                            showItalicButton: true,
+                            showUnderLineButton: true,
+                            showStrikeThrough: true,
+                            showColorButton: true,
+                            showBackgroundColorButton: true,
+                            showClearFormat: true,
+                            showHeaderStyle: true,
+                            showListNumbers: true,
+                            showListBullets: true,
+                            showListCheck: true,
+                            showIndent: false,
+                            multiRowsDisplay: false,
+                          ),
+                        ),
                       ),
-                      decoration: InputDecoration(
-                        isDense: true,
-                        border: InputBorder.none,
-                        contentPadding: EdgeInsets.zero,
-                        hintText:
-                            "Write notes, type '/' for commands, '[[Note]]' to link, or end a line with '=' to calculate...",
-                        hintStyle: TextStyle(
-                          fontSize: _fontSize,
-                          color: t.textMuted.withValues(alpha: 0.55),
+                      const SizedBox(height: 8),
+                    ],
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          ActionChip(
+                            avatar: const Icon(Icons.check_box_outlined, size: 15),
+                            label: const Text('Checklist', style: TextStyle(fontSize: 11.5)),
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () {
+                              _quillController.formatSelection(
+                                quill.Attribute.unchecked,
+                              );
+                            },
+                          ),
+                          const SizedBox(width: 6),
+                          ActionChip(
+                            avatar: const Icon(Icons.schedule_rounded, size: 15),
+                            label: const Text('Date & Time', style: TextStyle(fontSize: 11.5)),
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () {
+                              final now = DateTime.now();
+                              final stamp =
+                                  '${now.day.toString().padLeft(2, '0')}/${now.month.toString().padLeft(2, '0')}/${now.year} ${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')} ';
+                              final pos = _quillController.selection.baseOffset.clamp(0, _quillController.document.length - 1);
+                              _quillController.document.insert(pos, stamp);
+                              _quillController.updateSelection(
+                                TextSelection.collapsed(offset: pos + stamp.length),
+                                quill.ChangeSource.local,
+                              );
+                            },
+                          ),
+                          const SizedBox(width: 6),
+                          ActionChip(
+                            avatar: const Icon(Icons.horizontal_rule_rounded, size: 15),
+                            label: const Text('Divider', style: TextStyle(fontSize: 11.5)),
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () {
+                              const divider = '\n────────────\n';
+                              final pos = _quillController.selection.baseOffset.clamp(0, _quillController.document.length - 1);
+                              _quillController.document.insert(pos, divider);
+                              _quillController.updateSelection(
+                                TextSelection.collapsed(offset: pos + divider.length),
+                                quill.ChangeSource.local,
+                              );
+                            },
+                          ),
+                          const SizedBox(width: 6),
+                          ActionChip(
+                            avatar: const Icon(Icons.calculate_outlined, size: 15),
+                            label: const Text('Mini Calc', style: TextStyle(fontSize: 11.5)),
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () => _showQuickCalcDialog(context),
+                          ),
+                          const SizedBox(width: 6),
+                          ActionChip(
+                            avatar: const Icon(Icons.image_outlined, size: 15),
+                            label: const Text('Image', style: TextStyle(fontSize: 11.5)),
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () => _pickImage(source: ImageSource.gallery),
+                          ),
+                          const SizedBox(width: 6),
+                          ActionChip(
+                            avatar: const Icon(Icons.photo_camera_outlined, size: 15),
+                            label: const Text('Camera', style: TextStyle(fontSize: 11.5)),
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () => _pickImage(source: ImageSource.camera),
+                          ),
+                          const SizedBox(width: 6),
+                          ActionChip(
+                            avatar: const Icon(Icons.attach_file_rounded, size: 15),
+                            label: const Text('Doc', style: TextStyle(fontSize: 11.5)),
+                            visualDensity: VisualDensity.compact,
+                            onPressed: _pickDocument,
+                          ),
+                          const SizedBox(width: 6),
+                          ActionChip(
+                            avatar: const Icon(Icons.table_chart_outlined, size: 15),
+                            label: const Text('Table', style: TextStyle(fontSize: 11.5)),
+                            visualDensity: VisualDensity.compact,
+                            onPressed: _showTablePickerDialog,
+                          ),
+                          const SizedBox(width: 6),
+                          ActionChip(
+                            avatar: const Icon(Icons.dashboard_customize_outlined, size: 15),
+                            label: const Text('Templates', style: TextStyle(fontSize: 11.5)),
+                            visualDensity: VisualDensity.compact,
+                            onPressed: _showTemplatesSheet,
+                          ),
+                          const SizedBox(width: 6),
+                          ActionChip(
+                            avatar: const Icon(Icons.search_rounded, size: 15),
+                            label: const Text('Find', style: TextStyle(fontSize: 11.5)),
+                            visualDensity: VisualDensity.compact,
+                            onPressed: _showFindReplaceDialog,
+                          ),
+                          const SizedBox(width: 6),
+                          ActionChip(
+                            avatar: const Icon(Icons.notifications_active_outlined, size: 15),
+                            label: const Text('Remind', style: TextStyle(fontSize: 11.5)),
+                            visualDensity: VisualDensity.compact,
+                            onPressed: _scheduleNoteReminder,
+                          ),
+                          const SizedBox(width: 6),
+                          ActionChip(
+                            avatar: const Icon(Icons.share_outlined, size: 15),
+                            label: const Text('Share', style: TextStyle(fontSize: 11.5)),
+                            visualDensity: VisualDensity.compact,
+                            onPressed: _shareCleanNote,
+                          ),
+                          const SizedBox(width: 6),
+                          for (final swatch in const [
+                            ('#FEF08A', Color(0xFFFEF08A)),
+                            ('#BBF7D0', Color(0xFFBBF7D0)),
+                            ('#FBCFE8', Color(0xFFFBCFE8)),
+                            ('#BFDBFE', Color(0xFFBFDBFE)),
+                          ])
+                            Padding(
+                              padding: const EdgeInsets.only(right: 4),
+                              child: GestureDetector(
+                                onTap: () {
+                                  _quillController.formatSelection(
+                                    quill.Attribute.fromKeyValue('background', swatch.$1),
+                                  );
+                                },
+                                child: Container(
+                                  width: 22,
+                                  height: 22,
+                                  decoration: BoxDecoration(
+                                    color: swatch.$2,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(color: Colors.black26),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          if (_checklistProgressLabel() != null) ...[
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF059669).withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                _checklistProgressLabel()!,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF059669),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    if (_attachments.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (int i = 0; i < _attachments.length; i++)
+                            if (_attachments[i]['type'] == 'image')
+                              Stack(
+                                children: [
+                                  GestureDetector(
+                                    onTap: () {
+                                      final path = _attachments[i]['path'] ?? '';
+                                      showDialog<void>(
+                                        context: context,
+                                        builder: (ctx) => Dialog(
+                                          backgroundColor: Colors.black,
+                                          child: InteractiveViewer(
+                                            child: Image.file(File(path)),
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                    child: ClipRRect(
+                                      borderRadius: BorderRadius.circular(12),
+                                      child: Image.file(
+                                        File(_attachments[i]['path'] ?? ''),
+                                        width: 84,
+                                        height: 84,
+                                        fit: BoxFit.cover,
+                                      ),
+                                    ),
+                                  ),
+                                  Positioned(
+                                    top: 4,
+                                    right: 4,
+                                    child: GestureDetector(
+                                      onTap: () => _removeAttachmentAt(i),
+                                      child: Container(
+                                        padding: const EdgeInsets.all(2),
+                                        decoration: const BoxDecoration(
+                                          color: Colors.black54,
+                                          shape: BoxShape.circle,
+                                        ),
+                                        child: const Icon(
+                                          Icons.close,
+                                          size: 14,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              )
+                            else
+                              Chip(
+                                avatar: const Icon(Icons.description_outlined, size: 16),
+                                label: Text(
+                                  _attachments[i]['name'] ?? 'Document',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 11.5),
+                                ),
+                                onDeleted: () => _removeAttachmentAt(i),
+                              ),
+                        ],
+                      ),
+                    ],
+                    if (_tables.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      for (int ti = 0; ti < _tables.length; ti++) ...[
+                        Container(
+                          margin: const EdgeInsets.only(bottom: 10),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: t.border),
+                          ),
+                          child: Column(
+                            children: [
+                              for (int ri = 0; ri < _tables[ti].length; ri++)
+                                Row(
+                                  children: [
+                                    for (int ci = 0; ci < _tables[ti][ri].length; ci++)
+                                      Expanded(
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 6,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            border: Border(
+                                              right: BorderSide(color: t.border, width: 0.6),
+                                              bottom: BorderSide(color: t.border, width: 0.6),
+                                            ),
+                                          ),
+                                          child: TextFormField(
+                                            initialValue: _tables[ti][ri][ci],
+                                            decoration: const InputDecoration(
+                                              isDense: true,
+                                              border: InputBorder.none,
+                                              hintText: '...',
+                                            ),
+                                            style: TextStyle(fontSize: 12, color: t.textPrimary),
+                                            onChanged: (v) {
+                                              _tables[ti][ri][ci] = v;
+                                              _saveTables();
+                                            },
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.end,
+                                children: [
+                                  TextButton(
+                                    onPressed: () {
+                                      setState(() {
+                                        final cols = _tables[ti].first.length;
+                                        _tables[ti].add(List.generate(cols, (_) => ''));
+                                      });
+                                      _saveTables();
+                                    },
+                                    child: const Text('+ Row', style: TextStyle(fontSize: 11)),
+                                  ),
+                                  TextButton(
+                                    onPressed: () {
+                                      setState(() {
+                                        for (final row in _tables[ti]) {
+                                          row.add('');
+                                        }
+                                      });
+                                      _saveTables();
+                                    },
+                                    child: const Text('+ Col', style: TextStyle(fontSize: 11)),
+                                  ),
+                                  TextButton(
+                                    onPressed: () {
+                                      setState(() => _tables.removeAt(ti));
+                                      _saveTables();
+                                    },
+                                    child: const Text(
+                                      'Delete',
+                                      style: TextStyle(fontSize: 11, color: Colors.redAccent),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
+                    const SizedBox(height: 12),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 220),
+                      child: quill.QuillEditor.basic(
+                        controller: _quillController,
+                        focusNode: _bodyFocus,
+                        config: const quill.QuillEditorConfig(
+                          placeholder:
+                              'Write rich notes — select any word to bold, color, highlight, or add a checklist...',
+                          autoFocus: false,
+                          expands: false,
+                          padding: EdgeInsets.zero,
                         ),
                       ),
                     ),
@@ -1202,7 +1961,8 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                 ),
               ),
 
-            if (!_focusMode)
+            // Old duplicate bottom bar replaced by top QuillSimpleToolbar + Quick Insert strip
+            if (false)
               AnimatedContainer(
                 duration: const Duration(milliseconds: 200),
                 height: 48,
@@ -1221,6 +1981,11 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                       tokens: t,
                       onTap: () {
                         setState(() => _isBold = !_isBold);
+                        _quillController.formatSelection(
+                          _isBold
+                              ? quill.Attribute.bold
+                              : quill.Attribute.clone(quill.Attribute.bold, null),
+                        );
                         _insertOrWrapText('**', suffix: '**', placeholder: 'bold');
                       },
                       child: AppIcon(
@@ -1235,6 +2000,11 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                       tokens: t,
                       onTap: () {
                         setState(() => _isItalic = !_isItalic);
+                        _quillController.formatSelection(
+                          _isItalic
+                              ? quill.Attribute.italic
+                              : quill.Attribute.clone(quill.Attribute.italic, null),
+                        );
                         _insertOrWrapText('_', suffix: '_', placeholder: 'italic');
                       },
                       child: AppIcon(
@@ -1250,6 +2020,11 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                       onTap: () {
                         FeedbackService.selection();
                         setState(() => _isUnderline = !_isUnderline);
+                        _quillController.formatSelection(
+                          _isUnderline
+                              ? quill.Attribute.underline
+                              : quill.Attribute.clone(quill.Attribute.underline, null),
+                        );
                       },
                       child: AppIcon(
                         AppGlyph.underline,
@@ -1264,6 +2039,11 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                       onTap: () {
                         FeedbackService.selection();
                         setState(() => _isStrike = !_isStrike);
+                        _quillController.formatSelection(
+                          _isStrike
+                              ? quill.Attribute.strikeThrough
+                              : quill.Attribute.clone(quill.Attribute.strikeThrough, null),
+                        );
                       },
                       child: AppIcon(
                         AppGlyph.strikethrough,
@@ -1283,6 +2063,9 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                         onTap: () {
                           FeedbackService.selection();
                           setState(() => _fontSize = (_fontSize - 1).clamp(12, 22));
+                          _quillController.formatSelection(
+                            quill.Attribute.fromKeyValue('size', '${_fontSize.round()}'),
+                          );
                         },
                         child: Container(
                           height: 32,
@@ -1323,6 +2106,9 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                         onTap: () {
                           FeedbackService.selection();
                           setState(() => _fontSize = (_fontSize + 1).clamp(12, 22));
+                          _quillController.formatSelection(
+                            quill.Attribute.fromKeyValue('size', '${_fontSize.round()}'),
+                          );
                         },
                         child: Container(
                           height: 32,
@@ -1354,7 +2140,18 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                       tooltip: 'Heading 1',
                       active: false,
                       tokens: t,
-                      onTap: () => _insertOrWrapText('\n# ', placeholder: 'Heading'),
+                      onTap: () {
+                        final isH1 = _quillController
+                                .getSelectionStyle()
+                                .attributes[quill.Attribute.header.key]
+                                ?.value ==
+                            1;
+                        _quillController.formatSelection(
+                          isH1
+                              ? quill.Attribute.clone(quill.Attribute.header, null)
+                              : quill.Attribute.h1,
+                        );
+                      },
                       child: AppIcon(
                         AppGlyph.heading1,
                         size: 16,

@@ -1,8 +1,10 @@
+import 'dart:convert';
+import 'dart:math' as math;
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'dart:convert';
 
 import '../../core/remote/apk_update_downloader.dart';
 import '../../core/remote/sutradhaar_remote_control.dart';
@@ -35,18 +37,20 @@ class AppUpdateForceScreen extends StatelessWidget {
     return PopScope(
       canPop: false,
       child: Scaffold(
-        backgroundColor: tokens.canvasBackground,
+        backgroundColor: isDark ? const Color(0xFF090D16) : const Color(0xFFF4F6FA),
         body: SafeArea(
           child: Column(
             children: [
-              // Locked Top Header (no back button, impossible to dismiss)
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.fromLTRB(18, 14, 18, 12),
                 decoration: BoxDecoration(
-                  color: tokens.canvasBackground,
+                  color: isDark ? const Color(0xFF090D16) : const Color(0xFFF4F6FA),
                   border: Border(
-                    bottom: BorderSide(color: tokens.borderSubtle, width: 1),
+                    bottom: BorderSide(
+                      color: isDark ? const Color(0xFF1F2937) : const Color(0xFFE6EAF2),
+                      width: 1,
+                    ),
                   ),
                 ),
                 child: Row(
@@ -56,7 +60,7 @@ class AppUpdateForceScreen extends StatelessWidget {
                       height: 38,
                       decoration: BoxDecoration(
                         color: tokens.dangerSoft,
-                        borderRadius: BorderRadius.circular(11),
+                        borderRadius: BorderRadius.circular(12),
                       ),
                       alignment: Alignment.center,
                       child: Icon(
@@ -160,9 +164,12 @@ class AppUpdateContent extends StatefulWidget {
 }
 
 class _AppUpdateContentState extends State<AppUpdateContent>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, TickerProviderStateMixin {
   bool _checkingUpdates = false;
   bool _exportingBackup = false;
+
+  late final AnimationController _pulseCtrl;
+  late final AnimationController _spinCtrl;
 
   SutradhaarRemoteControl get _remote =>
       widget.remote ?? SutradhaarRemoteControl.instance;
@@ -174,6 +181,14 @@ class _AppUpdateContentState extends State<AppUpdateContent>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _pulseCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1800),
+    )..repeat(reverse: true);
+    _spinCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1200),
+    );
   }
 
   @override
@@ -186,14 +201,19 @@ class _AppUpdateContentState extends State<AppUpdateContent>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _pulseCtrl.dispose();
+    _spinCtrl.dispose();
     super.dispose();
   }
 
   Future<void> _checkForUpdates() async {
     if (_checkingUpdates) return;
     setState(() => _checkingUpdates = true);
+    _spinCtrl.repeat();
     final ok = await _remote.refreshFromServer();
     if (!mounted) return;
+    _spinCtrl.stop();
+    _spinCtrl.reset();
     setState(() => _checkingUpdates = false);
     if (!ok) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -255,7 +275,13 @@ class _AppUpdateContentState extends State<AppUpdateContent>
   @override
   Widget build(BuildContext context) {
     final t = widget.tokens;
-    final reducedMotion = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    final isDark = t.isDark;
+    final cardBg = isDark ? const Color(0xFF111827) : Colors.white;
+    final cardBorder = isDark ? const Color(0xFF1F2937) : const Color(0xFFE6EAF2);
+    final primaryIndigo = isDark ? const Color(0xFF6366F1) : const Color(0xFF4F46E5);
+    final emerald = isDark ? const Color(0xFF34D399) : const Color(0xFF10B981);
+    final textPrimary = isDark ? const Color(0xFFF8FAFC) : const Color(0xFF0F172A);
+    final textMuted = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
 
     return ListenableBuilder(
       listenable: Listenable.merge([_remote, _downloader]),
@@ -266,64 +292,71 @@ class _AppUpdateContentState extends State<AppUpdateContent>
         final isForce = widget.isForceLock || r.isForceUpdateRequired;
         final hasUpdate =
             r.isUpdateAvailable || r.isCurrentBuildBlocked || isRecalled;
+        final isDownloading = d.stage == ApkDownloadStage.downloading;
+        final isVerifying = d.stage == ApkDownloadStage.verifyingSha256 ||
+            d.stage == ApkDownloadStage.installing;
+        final isReady = d.stage == ApkDownloadStage.readyToInstall;
 
-        final Color statusColor;
-        final Color statusBg;
-        final String statusBadge;
-        if (isRecalled) {
-          statusColor = t.danger;
-          statusBg = t.dangerSoft;
-          statusBadge = 'BUILD RECALLED';
-        } else if (isForce) {
-          statusColor = t.danger;
-          statusBg = t.dangerSoft;
-          statusBadge = 'REQUIRED UPDATE';
-        } else if (hasUpdate) {
-          statusColor = t.accent;
-          statusBg = t.accentSoft;
-          statusBadge = 'UPDATE AVAILABLE';
-        } else {
-          statusColor = t.success;
-          statusBg = t.successSoft;
-          statusBadge = 'UP TO DATE';
-        }
+        final Color statusColor = isRecalled || isForce
+            ? t.danger
+            : (isReady
+                ? emerald
+                : (hasUpdate || isDownloading || isVerifying
+                    ? primaryIndigo
+                    : emerald));
+        final String statusBadge = isRecalled
+            ? 'BUILD RECALLED'
+            : isForce
+                ? 'REQUIRED UPDATE'
+                : isDownloading
+                    ? 'DOWNLOADING'
+                    : isVerifying
+                        ? 'VERIFYING'
+                        : isReady
+                            ? 'READY TO INSTALL'
+                            : hasUpdate
+                                ? 'UPDATE AVAILABLE'
+                                : 'UP TO DATE';
 
-        final whatsNew = r.whatsNew;
-        final effectiveHeadline = whatsNew.headline();
-        final effectiveCallout = whatsNew.callout();
-        final uri = Uri.tryParse(r.directApkUrl.trim());
-        final rawHost =
-            (uri != null && uri.host.isNotEmpty) ? uri.host : 'Not configured';
-        final hostLabel = rawHost.contains('github')
-            ? 'Sutradhaar Official Network'
-            : rawHost;
-        final shortSha = r.apkSha256.length >= 12
-            ? '${r.apkSha256.substring(0, 12)}…'
-            : (r.apkSha256.isEmpty ? 'Pending' : r.apkSha256);
+        final headline = isDownloading
+            ? 'Downloading v${r.latestVersionName}…'
+            : isVerifying
+                ? (d.stage == ApkDownloadStage.verifyingSha256
+                    ? 'Verifying APK checksum…'
+                    : 'Opening Android installer…')
+                : isReady
+                    ? 'Ready to Install'
+                    : hasUpdate
+                        ? 'v${r.latestVersionName} is ready to install'
+                        : 'You are up to date';
+
+        final subtitle = isRecalled
+            ? (r.rollbackReason ??
+                'Export a local backup first, uninstall this build, then install the safe APK.')
+            : r.apkSizeMb > 0
+                ? '${r.apkSizeMb.toStringAsFixed(1)} MB • Offline Khata & Vault data stays safe'
+                : 'Offline Khata & Vault data stays safe during update';
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // 1. Version Comparison & Telemetry Hero Card
+            // 1. Hero Bento Card with Animated Circular Ring
             Container(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
-                color: t.cardBackground,
-                borderRadius: BorderRadius.circular(20),
+                color: cardBg,
+                borderRadius: BorderRadius.circular(24),
                 border: Border.all(
-                  color: hasUpdate
+                  color: hasUpdate || isDownloading
                       ? statusColor.withValues(alpha: 0.4)
-                      : t.borderSubtle,
+                      : cardBorder,
+                  width: 1.1,
                 ),
               ),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Container(
                         padding: const EdgeInsets.symmetric(
@@ -331,17 +364,30 @@ class _AppUpdateContentState extends State<AppUpdateContent>
                           vertical: 5,
                         ),
                         decoration: BoxDecoration(
-                          color: statusBg,
+                          color: statusColor.withValues(alpha: 0.14),
                           borderRadius: BorderRadius.circular(999),
                         ),
-                        child: Text(
-                          statusBadge,
-                          style: TextStyle(
-                            fontSize: 11 * t.textScaleFactor,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0.5,
-                            color: statusColor,
-                          ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              hasUpdate
+                                  ? LucideIcons.sparkles
+                                  : LucideIcons.checkCircle2,
+                              size: 12,
+                              color: statusColor,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              statusBadge,
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.5,
+                                color: statusColor,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                       Row(
@@ -350,123 +396,151 @@ class _AppUpdateContentState extends State<AppUpdateContent>
                           Icon(
                             LucideIcons.shieldCheck,
                             size: 13,
-                            color: t.accent,
+                            color: primaryIndigo,
                           ),
-                          const SizedBox(width: 5),
+                          const SizedBox(width: 4),
                           Text(
                             'Official Release',
-                            style: t.bodyStyle(
-                              11.5,
-                              weight: FontWeight.w600,
-                              color: t.accent,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: primaryIndigo,
                             ),
                           ),
                         ],
                       ),
                     ],
                   ),
-                  const SizedBox(height: 14),
-                  Wrap(
-                    spacing: 12,
-                    runSpacing: 10,
-                    children: [
-                      _VersionPill(
-                        label: 'Installed',
-                        value:
-                            'v${r.appVersionName} (+${r.appBuildNumber})',
-                        tokens: t,
-                      ),
-                      _VersionPill(
-                        label: isRecalled ? 'Safe Target' : 'Latest Release',
-                        value:
-                            'v${r.latestVersionName} (+${r.latestBuildCode})',
-                        accentColor: hasUpdate ? statusColor : t.success,
-                        tokens: t,
-                      ),
-                      if (r.apkSizeMb > 0)
-                        _VersionPill(
-                          label: 'APK Size',
-                          value: '${r.apkSizeMb.toStringAsFixed(1)} MB',
-                          tokens: t,
+                  const SizedBox(height: 22),
+
+                  // Animated 136x136 Hero Ring
+                  AnimatedBuilder(
+                    animation: _pulseCtrl,
+                    builder: (context, _) {
+                      final pulseScale = (hasUpdate && !isDownloading && !isReady)
+                          ? 1.0 + (_pulseCtrl.value * 0.04)
+                          : 1.0;
+                      return Transform.scale(
+                        scale: pulseScale,
+                        child: _HeroDownloadRing(
+                          size: 136,
+                          progress: isDownloading ? d.progress : (isReady ? 1.0 : 0.0),
+                          isDownloading: isDownloading,
+                          isReady: isReady,
+                          hasUpdate: hasUpdate,
+                          accentColor: statusColor,
+                          emeraldColor: emerald,
+                          trackColor: isDark
+                              ? Colors.white.withValues(alpha: 0.08)
+                              : const Color(0xFFE2E8F0),
+                          percentText: d.isIndeterminate
+                              ? d.downloadedMbLabel
+                              : '${d.percentInt}%',
+                          labelText: isDownloading ? 'DOWNLOADING' : 'PAUSED',
                         ),
-                    ],
+                      );
+                    },
                   ),
-                  if (isRecalled) ...[
-                    const SizedBox(height: 14),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(13),
-                      decoration: BoxDecoration(
-                        color: t.dangerSoft,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: t.danger.withValues(alpha: 0.35),
+                  const SizedBox(height: 18),
+
+                  Text(
+                    headline,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 19,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.3,
+                      color: textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    subtitle,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      height: 1.4,
+                      color: textMuted,
+                    ),
+                  ),
+
+                  if (isDownloading) ...[
+                    const SizedBox(height: 16),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          '${d.downloadedMbLabel} / ${d.totalMbLabel}',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: textMuted,
+                          ),
                         ),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Icon(
-                                LucideIcons.triangleAlert,
-                                size: 16,
-                                color: t.danger,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  'This build was rolled back by Admin',
-                                  style: t.bodyStyle(
-                                    13,
-                                    weight: FontWeight.w700,
-                                    color: t.danger,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            r.rollbackReason ??
-                                'Android does not allow downgrading directly from build ${r.appBuildNumber} to ${r.latestBuildCode}. Export a local backup first, uninstall this version, then install the safe APK.',
-                            style: t.bodyStyle(
-                              12,
-                              weight: FontWeight.w500,
-                              color: t.textPrimary,
+                        AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 220),
+                          child: Text(
+                            d.speedLabel,
+                            key: ValueKey(d.speedLabel),
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: primaryIndigo,
                             ),
                           ),
-                          const SizedBox(height: 10),
-                          OutlinedButton.icon(
-                            style: OutlinedButton.styleFrom(
-                              minimumSize: const Size.fromHeight(44),
-                              foregroundColor: t.danger,
-                              side: BorderSide(
-                                color: t.danger.withValues(alpha: 0.45),
-                              ),
-                            ),
-                            onPressed: _exportingBackup ? null : _exportBackup,
-                            icon: const Icon(LucideIcons.archive, size: 16),
-                            label: Text(
-                              _exportingBackup
-                                  ? 'Preparing Backup...'
-                                  : 'Export Local Backup First',
-                            ),
+                        ),
+                        Text(
+                          d.etaLabel,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: textMuted,
                           ),
-                        ],
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(999),
+                      child: LinearProgressIndicator(
+                        value: d.isIndeterminate ? null : d.progress,
+                        minHeight: 6,
+                        color: primaryIndigo,
+                        backgroundColor: primaryIndigo.withValues(alpha: 0.14),
                       ),
                     ),
                   ],
 
-                  const SizedBox(height: 16),
-                  _buildProgressAndActions(
-                    context: context,
+                  if (isRecalled) ...[
+                    const SizedBox(height: 14),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size.fromHeight(44),
+                        foregroundColor: t.danger,
+                        side: BorderSide(color: t.danger.withValues(alpha: 0.45)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                      ),
+                      onPressed: _exportingBackup ? null : _exportBackup,
+                      icon: const Icon(LucideIcons.archive, size: 16),
+                      label: Text(
+                        _exportingBackup
+                            ? 'Preparing Backup…'
+                            : 'Export Local Backup First',
+                      ),
+                    ),
+                  ],
+
+                  const SizedBox(height: 18),
+                  _buildPrimaryCta(
                     r: r,
                     d: d,
                     t: t,
                     hasUpdate: hasUpdate,
                     isRecalled: isRecalled,
-                    reducedMotion: reducedMotion,
+                    primaryIndigo: primaryIndigo,
+                    emerald: emerald,
                   ),
                 ],
               ),
@@ -474,239 +548,168 @@ class _AppUpdateContentState extends State<AppUpdateContent>
 
             const SizedBox(height: 14),
 
-            // 2. Custom What's New Card
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: t.cardBackground,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: t.borderSubtle),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Icon(LucideIcons.sparkles, size: 17, color: t.accent),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          "What's New",
-                          style: t.headingStyle(15.5),
-                        ),
-                      ),
-                    ],
+            // 2. 2x2 Metrics Bento Grid
+            Row(
+              children: [
+                Expanded(
+                  child: _MetricTile(
+                    label: 'INSTALLED',
+                    value: 'v${r.appVersionName} (+${r.appBuildNumber})',
+                    cardBg: cardBg,
+                    borderColor: cardBorder,
+                    textPrimary: textPrimary,
+                    textMuted: textMuted,
                   ),
-                  const SizedBox(height: 10),
-                  Text(
-                    effectiveHeadline.isNotEmpty
-                        ? effectiveHeadline
-                        : 'Sutradhaar v${r.latestVersionName}',
-                    style: t.bodyStyle(14.5, weight: FontWeight.w700),
-                  ),
-                  if (effectiveCallout.isNotEmpty) ...[
-                    const SizedBox(height: 10),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: t.accentSoft,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: t.accent.withValues(alpha: 0.28),
-                        ),
-                      ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Icon(LucideIcons.info, size: 15, color: t.accent),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              effectiveCallout,
-                              style: t.bodyStyle(
-                                12.5,
-                                weight: FontWeight.w600,
-                                color: t.textPrimary,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 12),
-                  if (whatsNew.items.isNotEmpty)
-                    Column(
-                      children: [
-                        for (final item in whatsNew.items) ...[
-                          _HighlightRow(
-                            item: item,
-                            tokens: t,
-                          ),
-                          const SizedBox(height: 8),
-                        ],
-                      ],
-                    )
-                  else
-                    Text(
-                      r.changelogEn.isNotEmpty
-                          ? r.changelogEn
-                          : 'Stability enhancements, faster offline startup, and verified official update delivery.',
-                      style: t.bodyStyle(
-                        13,
-                        weight: FontWeight.w400,
-                        color: t.textSecondary,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 14),
-
-            // 3. Security & Source Integrity Card
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: t.cardBackground,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: t.borderSubtle),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Icon(
-                        LucideIcons.shieldCheck,
-                        size: 16,
-                        color: t.success,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Verified Direct Distribution',
-                          style: t.bodyStyle(13.5, weight: FontWeight.w700),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  _InfoRow(
-                    label: 'Download Host',
-                    value: hostLabel,
-                    tokens: t,
-                  ),
-                  const SizedBox(height: 5),
-                  _InfoRow(
-                    label: 'APK SHA-256',
-                    value: shortSha,
-                    tokens: t,
-                  ),
-                  if (r.hasValidDirectApkUrl) ...[
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            style: OutlinedButton.styleFrom(
-                              minimumSize: const Size.fromHeight(48),
-                            ),
-                            onPressed: () {
-                              Clipboard.setData(
-                                ClipboardData(text: r.directApkUrl),
-                              );
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('Direct Update Link copied'),
-                                ),
-                              );
-                            },
-                            icon: const Icon(LucideIcons.copy, size: 15),
-                            label: const Text('Copy APK Link'),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            style: OutlinedButton.styleFrom(
-                              minimumSize: const Size.fromHeight(48),
-                            ),
-                            onPressed: () => TawkSupportSheet.show(
-                              context,
-                              darkMode: t.isDark,
-                            ),
-                            icon: const Icon(LucideIcons.headphones, size: 15),
-                            label: const Text('Help'),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 16),
-
-            // 4. Author Glass Card Footer
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              decoration: BoxDecoration(
-                color: t.cardBackground.withValues(alpha: 0.65),
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(
-                  color: t.accent.withValues(alpha: 0.3),
-                  width: 1.2,
                 ),
-                boxShadow: [
-                  BoxShadow(
-                    color: t.accent.withValues(alpha: 0.08),
-                    blurRadius: 14,
-                    spreadRadius: 1,
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _MetricTile(
+                    label: isRecalled ? 'SAFE TARGET' : 'LATEST',
+                    value: 'v${r.latestVersionName} (+${r.latestBuildCode})',
+                    cardBg: cardBg,
+                    borderColor: hasUpdate
+                        ? primaryIndigo.withValues(alpha: 0.45)
+                        : cardBorder,
+                    textPrimary: hasUpdate ? primaryIndigo : textPrimary,
+                    textMuted: textMuted,
                   ),
-                ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: _MetricTile(
+                    label: 'APK SIZE',
+                    value: r.apkSizeMb > 0
+                        ? '${r.apkSizeMb.toStringAsFixed(1)} MB'
+                        : 'Pending',
+                    cardBg: cardBg,
+                    borderColor: cardBorder,
+                    textPrimary: textPrimary,
+                    textMuted: textMuted,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _MetricTile(
+                    label: 'CHANNEL',
+                    value: 'Official',
+                    cardBg: cardBg,
+                    borderColor: cardBorder,
+                    textPrimary: emerald,
+                    textMuted: textMuted,
+                  ),
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 14),
+
+            // 3. Data Safety Banner
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: emerald.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: emerald.withValues(alpha: 0.28)),
               ),
               child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(
-                    LucideIcons.heart,
-                    size: 15,
-                    color: const Color(0xFFEF4444),
-                  ),
-                  const SizedBox(width: 8),
-                  RichText(
-                    textAlign: TextAlign.center,
-                    text: TextSpan(
-                      style: t.bodyStyle(12, weight: FontWeight.w600),
-                      children: [
-                        const TextSpan(text: 'Crafted with '),
-                        TextSpan(
-                          text: '❤️',
-                          style: TextStyle(fontSize: 12 * t.textScaleFactor),
-                        ),
-                        const TextSpan(text: ' by '),
-                        TextSpan(
-                          text: 'Aman Yadav',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w800,
-                            color: t.accent,
-                          ),
-                        ),
-                        const TextSpan(text: ' from '),
-                        TextSpan(
-                          text: 'Mainpuri',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            color: t.textPrimary,
-                          ),
-                        ),
-                      ],
+                  Icon(LucideIcons.shieldCheck, size: 17, color: emerald),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Your offline Khata & Vault data stays safe during update.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: textPrimary,
+                      ),
                     ),
                   ),
                 ],
+              ),
+            ),
+
+            const SizedBox(height: 14),
+
+            // 4. 4 Bento Action Rows (each opens a rounded 28px bottom sheet)
+            Container(
+              decoration: BoxDecoration(
+                color: cardBg,
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(color: cardBorder, width: 1.1),
+              ),
+              child: Column(
+                children: [
+                  _ActionTile(
+                    icon: LucideIcons.sparkles,
+                    title: "What's New & Release Notes",
+                    subtitle: r.whatsNew.headline().isNotEmpty
+                        ? r.whatsNew.headline()
+                        : 'Sutradhaar v${r.latestVersionName}',
+                    iconColor: primaryIndigo,
+                    textPrimary: textPrimary,
+                    textMuted: textMuted,
+                    onTap: () => _showWhatsNewSheet(context, r, t, primaryIndigo),
+                  ),
+                  Divider(height: 1, indent: 56, color: cardBorder),
+                  _ActionTile(
+                    icon: LucideIcons.shieldCheck,
+                    title: 'Verify Build & SHA-256',
+                    subtitle: r.apkSha256.length >= 12
+                        ? '${r.apkSha256.substring(0, 12)}…'
+                        : 'Official signature details',
+                    iconColor: emerald,
+                    textPrimary: textPrimary,
+                    textMuted: textMuted,
+                    onTap: () => _showVerifySheet(context, r, t, emerald),
+                  ),
+                  Divider(height: 1, indent: 56, color: cardBorder),
+                  _ActionTile(
+                    icon: LucideIcons.slidersHorizontal,
+                    title: 'Update Preferences',
+                    subtitle: 'Auto-check & official release channel',
+                    iconColor: const Color(0xFFF59E0B),
+                    textPrimary: textPrimary,
+                    textMuted: textMuted,
+                    onTap: () => _showPreferencesSheet(context, t),
+                  ),
+                  Divider(height: 1, indent: 56, color: cardBorder),
+                  _ActionTile(
+                    icon: LucideIcons.helpCircle,
+                    title: 'Help & Troubleshooting',
+                    subtitle: 'Install guide & live support',
+                    iconColor: const Color(0xFF0EA5E9),
+                    textPrimary: textPrimary,
+                    textMuted: textMuted,
+                    onTap: () => _showHelpSheet(context, t),
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 18),
+
+            // 5. Footer Pill
+            Center(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                decoration: BoxDecoration(
+                  color: cardBg,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: cardBorder),
+                ),
+                child: Text(
+                  'Crafted with ❤️ by Aman Yadav from Mainpuri',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: textMuted,
+                  ),
+                ),
               ),
             ),
           ],
@@ -715,282 +718,106 @@ class _AppUpdateContentState extends State<AppUpdateContent>
     );
   }
 
-  Widget _buildProgressAndActions({
-    required BuildContext context,
+  Widget _buildPrimaryCta({
     required SutradhaarRemoteControl r,
     required ApkUpdateDownloader d,
     required SutradhaarThemeTokens t,
     required bool hasUpdate,
     required bool isRecalled,
-    required bool reducedMotion,
+    required Color primaryIndigo,
+    required Color emerald,
   }) {
     if (d.stage == ApkDownloadStage.downloading) {
-      return Semantics(
-        liveRegion: true,
-        label: 'Downloading update ${d.percentInt} percent, ${d.downloadedMbLabel} of ${d.totalMbLabel}',
-        child: Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: t.cardElevated,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: t.accent.withValues(alpha: 0.3)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Downloading Official Update…',
-                      style: t.bodyStyle(13, weight: FontWeight.w700),
-                    ),
-                  ),
-                  Text(
-                    d.isIndeterminate ? d.downloadedMbLabel : '${d.percentInt}%',
-                    style: TextStyle(
-                      fontSize: 18 * t.textScaleFactor,
-                      fontWeight: FontWeight.w800,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                      color: t.accent,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(999),
-                child: TweenAnimationBuilder<double>(
-                  duration: reducedMotion
-                      ? Duration.zero
-                      : const Duration(milliseconds: 160),
-                  tween: Tween<double>(begin: 0, end: d.progress),
-                  builder: (context, val, _) => LinearProgressIndicator(
-                    value: d.isIndeterminate ? null : val,
-                    minHeight: 10,
-                    color: t.accent,
-                    backgroundColor: t.accent.withValues(alpha: 0.16),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 10,
-                runSpacing: 6,
-                alignment: WrapAlignment.spaceBetween,
-                children: [
-                  Text(
-                    '${d.downloadedMbLabel} / ${d.totalMbLabel}',
-                    style: t.bodyStyle(
-                      12,
-                      weight: FontWeight.w600,
-                      color: t.textSecondary,
-                    ),
-                  ),
-                  Text(
-                    '${d.speedLabel} • ${d.etaLabel}',
-                    style: t.bodyStyle(
-                      12,
-                      weight: FontWeight.w600,
-                      color: t.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size.fromHeight(48),
-                ),
-                onPressed: d.cancel,
-                icon: const Icon(LucideIcons.x, size: 16),
-                label: const Text('Cancel Download'),
-              ),
-            ],
+      return OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size.fromHeight(48),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(999),
           ),
         ),
-      );
-    }
-
-    if (d.stage == ApkDownloadStage.verifyingSha256 ||
-        d.stage == ApkDownloadStage.installing) {
-      final isVerify = d.stage == ApkDownloadStage.verifyingSha256;
-      return Semantics(
-        liveRegion: true,
-        label: isVerify
-            ? 'Verifying APK SHA-256 signature'
-            : 'Launching Android package installer',
-        child: Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: t.cardElevated,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: t.borderSubtle),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2.2,
-                      color: t.accent,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      isVerify
-                          ? 'Verifying APK SHA-256 checksum…'
-                          : 'Opening Android package installer…',
-                      style: t.bodyStyle(13, weight: FontWeight.w700),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(999),
-                child: LinearProgressIndicator(
-                  minHeight: 8,
-                  color: t.accent,
-                  backgroundColor: t.accent.withValues(alpha: 0.16),
-                ),
-              ),
-            ],
-          ),
+        onPressed: d.cancel,
+        icon: const Icon(LucideIcons.x, size: 17),
+        label: const Text(
+          'Cancel Download',
+          style: TextStyle(fontWeight: FontWeight.w700),
         ),
       );
     }
 
     if (d.stage == ApkDownloadStage.permissionRequired) {
-      return Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: const Color(0xFFFEF3C7).withValues(alpha: t.isDark ? 0.16 : 1.0),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: const Color(0xFFF59E0B).withValues(alpha: 0.45),
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Permission Needed to Install APK',
-              style: t.bodyStyle(13.5, weight: FontWeight.w800),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'APK download finished and passed SHA-256 verification. Allow Sutradhaar to install apps from this source, then return here.',
-              style: t.bodyStyle(
-                12,
-                weight: FontWeight.w500,
-                color: t.textSecondary,
-              ),
-            ),
-            const SizedBox(height: 12),
-            FilledButton.icon(
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(48),
-                backgroundColor: t.accent,
-                foregroundColor: t.onAccent,
-              ),
-              onPressed: d.openInstallPermissionSettings,
-              icon: const Icon(LucideIcons.shieldCheck, size: 17),
-              label: const Text('Allow Unknown Apps Permission'),
-            ),
-            const SizedBox(height: 8),
-            OutlinedButton(
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size.fromHeight(48),
-              ),
-              onPressed: d.installDownloadedApk,
-              child: const Text('Already Allowed • Install Now'),
-            ),
-          ],
-        ),
-      );
-    }
-
-    if (d.stage == ApkDownloadStage.readyToInstall) {
       return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: t.successSoft,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Row(
-              children: [
-                Icon(LucideIcons.circleCheck, size: 16, color: t.success),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'APK downloaded & verified (${d.totalMbLabel})',
-                    style: t.bodyStyle(
-                      12.5,
-                      weight: FontWeight.w700,
-                      color: t.success,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 10),
           FilledButton.icon(
             style: FilledButton.styleFrom(
               minimumSize: const Size.fromHeight(50),
-              backgroundColor: t.success,
+              backgroundColor: primaryIndigo,
               foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(999),
+              ),
+            ),
+            onPressed: d.openInstallPermissionSettings,
+            icon: const Icon(LucideIcons.shieldCheck, size: 17),
+            label: const Text('Allow Unknown Apps Permission'),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton(
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size.fromHeight(46),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(999),
+              ),
             ),
             onPressed: d.installDownloadedApk,
-            icon: const Icon(LucideIcons.packageCheck, size: 18),
-            label: const Text(
-              'Install APK Now',
-              style: TextStyle(fontWeight: FontWeight.w700),
-            ),
+            child: const Text('Already Allowed • Install Now'),
           ),
         ],
       );
     }
 
+    if (d.stage == ApkDownloadStage.readyToInstall) {
+      return FilledButton.icon(
+        style: FilledButton.styleFrom(
+          minimumSize: const Size.fromHeight(52),
+          backgroundColor: emerald,
+          foregroundColor: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(999),
+          ),
+        ),
+        onPressed: d.installDownloadedApk,
+        icon: const Icon(LucideIcons.package, size: 18),
+        label: const Text(
+          'Install APK Now',
+          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+        ),
+      );
+    }
+
     if (d.stage == ApkDownloadStage.error) {
       return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: t.dangerSoft,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: t.danger.withValues(alpha: 0.35)),
-            ),
-            child: Text(
-              d.errorMessage ?? 'Download failed.',
-              style: t.bodyStyle(
-                12.5,
-                weight: FontWeight.w600,
-                color: t.danger,
-              ),
+          Text(
+            d.errorMessage ?? 'Download failed.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: t.danger,
             ),
           ),
           const SizedBox(height: 10),
           FilledButton.icon(
             style: FilledButton.styleFrom(
               minimumSize: const Size.fromHeight(50),
-              backgroundColor: t.accent,
-              foregroundColor: t.onAccent,
+              backgroundColor: primaryIndigo,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(999),
+              ),
             ),
             onPressed: r.hasValidDirectApkUrl ? _startUpdate : _checkForUpdates,
-            icon: const Icon(LucideIcons.rotateCcw, size: 17),
+            icon: const Icon(LucideIcons.refreshCw, size: 17),
             label: Text(
               r.hasValidDirectApkUrl ? 'Retry Download' : 'Refresh Update Info',
             ),
@@ -999,125 +826,559 @@ class _AppUpdateContentState extends State<AppUpdateContent>
       );
     }
 
-    // Idle state
     if (hasUpdate) {
       if (!r.hasValidDirectApkUrl) {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: t.cardElevated,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: t.borderSubtle),
-              ),
-              child: Text(
-                'Waiting for Admin to publish a valid GitHub Releases .apk URL for v${r.latestVersionName}.',
-                style: t.bodyStyle(12.5, color: t.textSecondary),
-              ),
+        return OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size.fromHeight(48),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(999),
             ),
-            const SizedBox(height: 10),
-            OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size.fromHeight(48),
-              ),
-              onPressed: _checkingUpdates ? null : _checkForUpdates,
-              icon: const Icon(LucideIcons.refreshCw, size: 16),
-              label: Text(_checkingUpdates ? 'Checking…' : 'Check Again'),
-            ),
-          ],
+          ),
+          onPressed: _checkingUpdates ? null : _checkForUpdates,
+          icon: const Icon(LucideIcons.refreshCw, size: 16),
+          label: Text(_checkingUpdates ? 'Checking…' : 'Check Again'),
         );
       }
-
+      final sizeLabel =
+          r.apkSizeMb > 0 ? ' (${r.apkSizeMb.toStringAsFixed(1)} MB)' : '';
       return FilledButton.icon(
         style: FilledButton.styleFrom(
-          minimumSize: const Size.fromHeight(50),
-          backgroundColor: t.accent,
-          foregroundColor: t.onAccent,
+          minimumSize: const Size.fromHeight(52),
+          backgroundColor: primaryIndigo,
+          foregroundColor: Colors.white,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(999),
           ),
         ),
         onPressed: _startUpdate,
         icon: const Icon(LucideIcons.download, size: 18),
         label: Text(
-          isRecalled ? 'Download Safe Build APK' : 'Update Now',
-          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+          isRecalled ? 'Download Safe Build$sizeLabel' : 'Download & Install$sizeLabel',
+          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
         ),
       );
     }
 
     return OutlinedButton.icon(
       style: OutlinedButton.styleFrom(
-        minimumSize: const Size.fromHeight(48),
+        minimumSize: const Size.fromHeight(50),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(999),
         ),
       ),
       onPressed: _checkingUpdates ? null : _checkForUpdates,
-      icon: _checkingUpdates
-          ? SizedBox(
-              width: 16,
-              height: 16,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: t.accent,
+      icon: RotationTransition(
+        turns: _spinCtrl,
+        child: const Icon(LucideIcons.refreshCw, size: 16),
+      ),
+      label: Text(
+        _checkingUpdates ? 'Checking Server…' : 'Check for Updates',
+        style: const TextStyle(fontWeight: FontWeight.w700),
+      ),
+    );
+  }
+
+  void _showWhatsNewSheet(
+    BuildContext context,
+    SutradhaarRemoteControl r,
+    SutradhaarThemeTokens t,
+    Color accent,
+  ) {
+    final whatsNew = r.whatsNew;
+    final headline = whatsNew.headline();
+    final callout = whatsNew.callout();
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: t.isDark ? const Color(0xFF111827) : Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 38,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: t.borderSubtle,
+                  borderRadius: BorderRadius.circular(999),
+                ),
               ),
-            )
-          : const Icon(LucideIcons.refreshCw, size: 16),
-      label: Text(_checkingUpdates ? 'Checking Server…' : 'Check for Updates'),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              headline.isNotEmpty
+                  ? headline
+                  : 'Sutradhaar v${r.latestVersionName}',
+              style: t.headingStyle(17),
+            ),
+            if (callout.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Text(
+                  callout,
+                  style: t.bodyStyle(12.5, weight: FontWeight.w600),
+                ),
+              ),
+            ],
+            const SizedBox(height: 14),
+            if (whatsNew.items.isNotEmpty)
+              for (final item in whatsNew.items) ...[
+                _HighlightRow(item: item, tokens: t),
+                const SizedBox(height: 10),
+              ]
+            else
+              Text(
+                r.changelogEn.isNotEmpty
+                    ? r.changelogEn
+                    : 'Stability enhancements, faster offline startup, and verified official update delivery.',
+                style: t.bodyStyle(13, color: t.textSecondary),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showVerifySheet(
+    BuildContext context,
+    SutradhaarRemoteControl r,
+    SutradhaarThemeTokens t,
+    Color emerald,
+  ) {
+    final uri = Uri.tryParse(r.directApkUrl.trim());
+    final rawHost = (uri != null && uri.host.isNotEmpty) ? uri.host : 'Not configured';
+    final hostLabel = rawHost.contains('github')
+        ? 'Sutradhaar Official Network'
+        : rawHost;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: t.isDark ? const Color(0xFF111827) : Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 38,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: t.borderSubtle,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text('Verify Build & SHA-256', style: t.headingStyle(17)),
+            const SizedBox(height: 12),
+            _InfoRow(label: 'Source Network', value: hostLabel, tokens: t),
+            const SizedBox(height: 8),
+            Text(
+              r.apkSha256.isNotEmpty ? r.apkSha256 : 'SHA-256 pending',
+              style: t.bodyStyle(11.5, color: t.textSecondary),
+            ),
+            const SizedBox(height: 16),
+            if (r.apkSha256.isNotEmpty)
+              OutlinedButton.icon(
+                onPressed: () {
+                  Clipboard.setData(ClipboardData(text: r.apkSha256));
+                  Navigator.of(ctx).pop();
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('SHA-256 checksum copied')),
+                  );
+                },
+                icon: const Icon(LucideIcons.copy, size: 15),
+                label: const Text('Copy SHA-256'),
+              ),
+            if (r.hasValidDirectApkUrl) ...[
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: () {
+                  Clipboard.setData(ClipboardData(text: r.directApkUrl));
+                  Navigator.of(ctx).pop();
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Direct APK link copied')),
+                  );
+                },
+                icon: const Icon(LucideIcons.arrowUpRight, size: 15),
+                label: const Text('Copy APK Link'),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showPreferencesSheet(BuildContext context, SutradhaarThemeTokens t) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: t.isDark ? const Color(0xFF111827) : Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 38,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: t.borderSubtle,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text('Update Preferences', style: t.headingStyle(17)),
+            const SizedBox(height: 12),
+            Text(
+              'Updates are fetched automatically from Sutradhaar Official Admin servers. Force and recalled build notifications stay enabled for safety.',
+              style: t.bodyStyle(13, color: t.textSecondary),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showHelpSheet(BuildContext context, SutradhaarThemeTokens t) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: t.isDark ? const Color(0xFF111827) : Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 38,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: t.borderSubtle,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text('Help & Troubleshooting', style: t.headingStyle(17)),
+            const SizedBox(height: 10),
+            Text(
+              '• Ensure at least 150 MB of free storage.\n• Allow "Install unknown apps" for Sutradhaar when prompted.\n• Your offline Khata, Notes & Vault data are never cleared during normal updates.',
+              style: t.bodyStyle(13, color: t.textSecondary),
+            ),
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                TawkSupportSheet.show(context, darkMode: t.isDark);
+              },
+              icon: const Icon(LucideIcons.headphones, size: 16),
+              label: const Text('Contact Support'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
 
-class _VersionPill extends StatelessWidget {
-  const _VersionPill({
+class _HeroDownloadRing extends StatelessWidget {
+  const _HeroDownloadRing({
+    required this.size,
+    required this.progress,
+    required this.isDownloading,
+    required this.isReady,
+    required this.hasUpdate,
+    required this.accentColor,
+    required this.emeraldColor,
+    required this.trackColor,
+    required this.percentText,
+    required this.labelText,
+  });
+
+  final double size;
+  final double progress;
+  final bool isDownloading;
+  final bool isReady;
+  final bool hasUpdate;
+  final Color accentColor;
+  final Color emeraldColor;
+  final Color trackColor;
+  final String percentText;
+  final String labelText;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: TweenAnimationBuilder<double>(
+        duration: const Duration(milliseconds: 220),
+        tween: Tween<double>(begin: 0, end: progress.clamp(0.0, 1.0)),
+        builder: (context, val, _) {
+          return Stack(
+            alignment: Alignment.center,
+            children: [
+              CustomPaint(
+                size: Size(size, size),
+                painter: _RingPainter(
+                  progress: isDownloading ? val : (isReady ? 1.0 : 0.0),
+                  trackColor: trackColor,
+                  startColor: accentColor,
+                  endColor: emeraldColor,
+                  showTipDot: isDownloading,
+                ),
+              ),
+              Container(
+                width: size * 0.72,
+                height: size * 0.72,
+                decoration: BoxDecoration(
+                  color: accentColor.withValues(alpha: 0.1),
+                  shape: BoxShape.circle,
+                ),
+                alignment: Alignment.center,
+                child: isDownloading
+                    ? Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            percentText,
+                            style: TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.w900,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                              color: accentColor,
+                            ),
+                          ),
+                          Text(
+                            labelText,
+                            style: TextStyle(
+                              fontSize: 8.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.6,
+                              color: accentColor,
+                            ),
+                          ),
+                        ],
+                      )
+                    : Icon(
+                        isReady || !hasUpdate
+                            ? LucideIcons.checkCircle2
+                            : LucideIcons.download,
+                        size: 38,
+                        color: accentColor,
+                      ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _RingPainter extends CustomPainter {
+  const _RingPainter({
+    required this.progress,
+    required this.trackColor,
+    required this.startColor,
+    required this.endColor,
+    required this.showTipDot,
+  });
+
+  final double progress;
+  final Color trackColor;
+  final Color startColor;
+  final Color endColor;
+  final bool showTipDot;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = (size.width - 13) / 2;
+    final trackPaint = Paint()
+      ..color = trackColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 6.5;
+    canvas.drawCircle(center, radius, trackPaint);
+
+    if (progress <= 0) return;
+
+    final sweep = 2 * math.pi * progress;
+    final rect = Rect.fromCircle(center: center, radius: radius);
+    final arcPaint = Paint()
+      ..shader = SweepGradient(
+        startAngle: -math.pi / 2,
+        endAngle: 3 * math.pi / 2,
+        colors: [startColor, endColor],
+      ).createShader(rect)
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 6.5;
+    canvas.drawArc(rect, -math.pi / 2, sweep, false, arcPaint);
+
+    if (showTipDot) {
+      final angle = -math.pi / 2 + sweep;
+      final tip = Offset(
+        center.dx + radius * math.cos(angle),
+        center.dy + radius * math.sin(angle),
+      );
+      canvas.drawCircle(tip, 5.5, Paint()..color = endColor);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _RingPainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.showTipDot != showTipDot ||
+      oldDelegate.startColor != startColor;
+}
+
+class _MetricTile extends StatelessWidget {
+  const _MetricTile({
     required this.label,
     required this.value,
-    required this.tokens,
-    this.accentColor,
+    required this.cardBg,
+    required this.borderColor,
+    required this.textPrimary,
+    required this.textMuted,
   });
 
   final String label;
   final String value;
-  final SutradhaarThemeTokens tokens;
-  final Color? accentColor;
+  final Color cardBg;
+  final Color borderColor;
+  final Color textPrimary;
+  final Color textMuted;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: tokens.cardElevated,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: accentColor?.withValues(alpha: 0.35) ?? tokens.borderSubtle,
-        ),
+        color: cardBg,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: borderColor),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            label.toUpperCase(),
+            label,
             style: TextStyle(
-              fontSize: 10 * tokens.textScaleFactor,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.5,
-              color: tokens.textMuted,
+              fontSize: 10,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.6,
+              color: textMuted,
             ),
           ),
-          const SizedBox(height: 2),
+          const SizedBox(height: 4),
           Text(
             value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 13 * tokens.textScaleFactor,
+              fontSize: 13.5,
               fontWeight: FontWeight.w800,
-              color: accentColor ?? tokens.textPrimary,
+              color: textPrimary,
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _ActionTile extends StatelessWidget {
+  const _ActionTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.iconColor,
+    required this.textPrimary,
+    required this.textMuted,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final Color iconColor;
+  final Color textPrimary;
+  final Color textMuted;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(20),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+        child: Row(
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: iconColor.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              alignment: Alignment.center,
+              child: Icon(icon, size: 17, color: iconColor),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: textPrimary,
+                    ),
+                  ),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 11.5, color: textMuted),
+                  ),
+                ],
+              ),
+            ),
+            Icon(LucideIcons.chevronRight, size: 16, color: textMuted),
+          ],
+        ),
       ),
     );
   }

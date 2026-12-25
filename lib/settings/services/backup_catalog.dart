@@ -56,7 +56,7 @@ class BackupCatalogEntry {
 class BackupCatalog {
   BackupCatalog._();
 
-  static const int kMaxBackupsPerUser = 2;
+  static const int kMaxBackupsPerUser = 4;
 
   static String _prefsKey(String userId) => 'backup_catalog_v1_$userId';
 

@@ -81,6 +81,7 @@ class NoteItem {
   final String id;
   final String title;
   final String body;
+  final String? bodyDeltaJson;
   final String tag;
   final NoteTint tint;
   final bool pinned;
@@ -95,6 +96,7 @@ class NoteItem {
     required this.id,
     required this.title,
     required this.body,
+    this.bodyDeltaJson,
     required this.tag,
     required this.tint,
     required this.pinned,
@@ -110,6 +112,7 @@ class NoteItem {
     String? id,
     String? title,
     String? body,
+    String? bodyDeltaJson,
     String? tag,
     NoteTint? tint,
     bool? pinned,
@@ -124,6 +127,7 @@ class NoteItem {
       id: id ?? this.id,
       title: title ?? this.title,
       body: body ?? this.body,
+      bodyDeltaJson: bodyDeltaJson ?? this.bodyDeltaJson,
       tag: tag ?? this.tag,
       tint: tint ?? this.tint,
       pinned: pinned ?? this.pinned,
@@ -140,6 +144,7 @@ class NoteItem {
         'id': id,
         'title': title,
         'body': body,
+        if (bodyDeltaJson != null) 'bodyDeltaJson': bodyDeltaJson,
         'tag': tag,
         'tint': tint.name,
         'pinned': pinned,
@@ -163,6 +168,7 @@ class NoteItem {
       id: json['id']?.toString() ?? '',
       title: json['title']?.toString() ?? '',
       body: json['body']?.toString() ?? '',
+      bodyDeltaJson: json['bodyDeltaJson']?.toString(),
       tag: json['tag']?.toString() ?? 'Personal',
       tint: NoteTint.fromName(json['tint']?.toString()),
       pinned: json['pinned'] == true,

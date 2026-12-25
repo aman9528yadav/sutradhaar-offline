@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter_quill/flutter_quill.dart' show FlutterQuillLocalizations;
 import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -171,6 +172,9 @@ class _MobileCalendarAppState extends State<MobileCalendarApp>
           return MaterialApp(
             title: 'Calendar & Panchang',
             debugShowCheckedModeBanner: false,
+            localizationsDelegates: const [
+              FlutterQuillLocalizations.delegate,
+            ],
             theme: ThemeData(
               brightness: dark ? Brightness.dark : Brightness.light,
               scaffoldBackgroundColor:
