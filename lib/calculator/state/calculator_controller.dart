@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../engine/expression_evaluator.dart';
@@ -18,6 +19,7 @@ class CalculatorController extends ChangeNotifier {
   VoidCallback? onOpenHiddenVault;
   bool Function(String expr)? onStealthSingleEquals;
   bool _hiddenVaultEnabledCached = false;
+  String? _hiddenVaultPinCached;
   String? _pendingVaultPinExpr;
   bool _awaitingSecondEquals = false;
 
@@ -38,6 +40,9 @@ class CalculatorController extends ChangeNotifier {
         final map = jsonDecode(raw);
         _hiddenVaultEnabledCached = map['hiddenVaultEnabled'] == true;
       }
+      const secure = FlutterSecureStorage();
+      final pin = await secure.read(key: 'sutradhaar_hidden_vault_pin_v1');
+      _hiddenVaultPinCached = pin?.trim();
     } catch (_) {}
   }
 
@@ -906,8 +911,11 @@ class CalculatorController extends ChangeNotifier {
     if (_awaitingSecondEquals && _pendingVaultPinExpr != null && _justEvaluated) {
       final candidate = _pendingVaultPinExpr!;
       _clearPendingVaultPin();
-      if (_hiddenVaultEnabledCached &&
-          SecurityController.instance.verifyPin(candidate)) {
+      final pinMatched = (_hiddenVaultPinCached != null &&
+              _hiddenVaultPinCached!.isNotEmpty)
+          ? candidate == _hiddenVaultPinCached
+          : SecurityController.instance.verifyPin(candidate);
+      if (_hiddenVaultEnabledCached && pinMatched) {
         // Remove the accidental first-equals history entry for the PIN
         if (_historyItems.isNotEmpty && _historyItems.first.expression == candidate) {
           _historyItems = _historyItems.sublist(1);

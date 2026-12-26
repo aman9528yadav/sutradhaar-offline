@@ -28,7 +28,8 @@ class CalculatorScreen extends StatefulWidget {
   State<CalculatorScreen> createState() => _CalculatorScreenState();
 }
 
-class _CalculatorScreenState extends State<CalculatorScreen> {
+class _CalculatorScreenState extends State<CalculatorScreen>
+    with WidgetsBindingObserver {
   static const _secureStorage = FlutterSecureStorage();
   static const _vaultPinKey = 'sutradhaar_hidden_vault_pin_v1';
 
@@ -42,11 +43,20 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _isStealthLocked = widget.stealthMode;
     _initController();
     if (widget.stealthMode) {
       _loadVaultPin();
       _accelSub = accelerometerEventStream().listen(_onAccel);
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _loadVaultPin();
+      _controller?.refreshHiddenVaultSetting();
     }
   }
 
@@ -84,6 +94,9 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
         setState(() => _isStealthLocked = false);
         return true;
       }
+      if (pin == null || pin.isEmpty) {
+        unawaited(_loadVaultPin());
+      }
       return false;
     };
     ctrl.onOpenHiddenVault = () async {
@@ -94,6 +107,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
         ),
       );
       ctrl.refreshHiddenVaultSetting();
+      unawaited(_loadVaultPin());
       if (widget.stealthMode && mounted) {
         setState(() => _isStealthLocked = true);
       }
@@ -108,6 +122,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _accelSub?.cancel();
     _controller?.dispose();
     super.dispose();

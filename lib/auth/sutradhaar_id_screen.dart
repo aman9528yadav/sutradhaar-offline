@@ -301,8 +301,9 @@ class PasswordStrengthReport {
 
   factory PasswordStrengthReport.evaluate(String password) {
     return PasswordStrengthReport(
-      hasLength: password.length >= 6,
-      hasUppercase: RegExp(r'[A-Z]').hasMatch(password),
+      hasLength: password.length >= 8,
+      hasUppercase: RegExp(r'[A-Z]').hasMatch(password) &&
+          RegExp(r'[a-z]').hasMatch(password),
       hasNumber: RegExp(r'[0-9]').hasMatch(password),
       hasSpecial: RegExp(r'[^A-Za-z0-9]').hasMatch(password),
     );

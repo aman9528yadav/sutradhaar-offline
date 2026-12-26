@@ -14,21 +14,24 @@ class PinHashRecord {
 class PinSecurityService {
   const PinSecurityService._();
 
-  static const int _iterations = 10000;
+  static const int _iterations = 100000;
+  static const int _legacyIterations = 10000;
+  static const String _v2Prefix = 'v2:';
 
   static String generateSalt([int byteLength = 16]) {
     final rng = Random.secure();
     final bytes = List<int>.generate(byteLength, (_) => rng.nextInt(256));
-    return base64UrlEncode(bytes);
+    return '$_v2Prefix${base64UrlEncode(bytes)}';
   }
 
   static String hashPin(String pin, String salt) {
+    final iterations = salt.startsWith(_v2Prefix) ? _iterations : _legacyIterations;
     final hmacKey = utf8.encode(salt);
     final pinBytes = utf8.encode(pin);
     final hmac = Hmac(sha256, hmacKey);
 
     List<int> digest = hmac.convert([...pinBytes, 0, 0, 0, 1]).bytes;
-    for (int i = 1; i < _iterations; i++) {
+    for (int i = 1; i < iterations; i++) {
       digest = hmac.convert(digest).bytes;
     }
 

@@ -387,6 +387,129 @@ class _TelegramBackupScreenState extends State<TelegramBackupScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
         children: [
+          if (_controller.transferProgress != null) ...[
+            Container(
+              margin: const EdgeInsets.only(bottom: 14),
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: surface,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: accent.withValues(alpha: 0.45)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          _controller.transferLabel.isNotEmpty
+                              ? _controller.transferLabel
+                              : 'Transferring...',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: textPrimary,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        '${((_controller.transferProgress ?? 0) * 100).round()}%',
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          color: accent,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(999),
+                    child: LinearProgressIndicator(
+                      value: _controller.transferProgress,
+                      minHeight: 8,
+                      color: accent,
+                      backgroundColor: accent.withValues(alpha: 0.16),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      onPressed: _controller.cancelTransfer,
+                      icon: const Icon(Icons.pause_circle_outline_rounded, size: 17),
+                      label: const Text('Pause & Save Checkpoint'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ] else if (_controller.hasBackupCheckpoint) ...[
+            Container(
+              margin: const EdgeInsets.only(bottom: 14),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF59E0B).withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFFF59E0B).withValues(alpha: 0.4)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.restore_rounded, color: Color(0xFFF59E0B)),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Interrupted Backup Found',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                            color: textPrimary,
+                          ),
+                        ),
+                        Text(
+                          'Saved checkpoint at part ${_controller.checkpointDoneParts} of ${_controller.checkpointTotalParts}',
+                          style: TextStyle(fontSize: 11.5, color: textMuted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  FilledButton(
+                    onPressed: busy
+                        ? null
+                        : () async {
+                            String pwd = BackupController.defaultAccountPassword(
+                                _controller.currentUserId);
+                            if (_controller.customPasswordEnabled) {
+                              final entered = await _askPassword(
+                                title: 'Resume Backup',
+                                subtitle: 'Enter your encryption password to resume.',
+                                actionLabel: 'Resume',
+                              );
+                              if (entered == null || entered.isEmpty) return;
+                              pwd = entered;
+                            }
+                            await _controller.backupNow(
+                              botToken: _controller.botToken,
+                              channelId: _controller.channelId,
+                              password: pwd,
+                              resumeFromCheckpoint: true,
+                            );
+                          },
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFFF59E0B),
+                      foregroundColor: Colors.white,
+                    ),
+                    child: const Text('Resume'),
+                  ),
+                ],
+              ),
+            ),
+          ],
           // Hero Card
           Container(
             padding: const EdgeInsets.all(18),
@@ -523,6 +646,66 @@ class _TelegramBackupScreenState extends State<TelegramBackupScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
+                if (_controller.transferProgress != null) ...[
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: bg,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: accent.withValues(alpha: 0.45)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                _controller.transferLabel.isNotEmpty
+                                    ? _controller.transferLabel
+                                    : 'Transferring...',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: textPrimary,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              '${((_controller.transferProgress ?? 0) * 100).round()}%',
+                              style: const TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w800,
+                                color: accent,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(999),
+                          child: LinearProgressIndicator(
+                            value: _controller.transferProgress,
+                            minHeight: 7,
+                            color: accent,
+                            backgroundColor: accent.withValues(alpha: 0.16),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton.icon(
+                            onPressed: _controller.cancelTransfer,
+                            icon: const Icon(Icons.pause_circle_outline_rounded, size: 16),
+                            label: const Text('Pause & Save Checkpoint'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 Row(
                   children: [
                     Expanded(

@@ -13,6 +13,7 @@ class BackupCatalogEntry {
   final String userId;
   final String deviceId;
   final bool hasCustomPassword;
+  final List<String> partFileIds;
 
   const BackupCatalogEntry({
     required this.fileId,
@@ -24,6 +25,7 @@ class BackupCatalogEntry {
     required this.userId,
     required this.deviceId,
     this.hasCustomPassword = false,
+    this.partFileIds = const [],
   });
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -36,9 +38,11 @@ class BackupCatalogEntry {
         'userId': userId,
         'deviceId': deviceId,
         'hasCustomPassword': hasCustomPassword,
+        if (partFileIds.isNotEmpty) 'partFileIds': partFileIds,
       };
 
   factory BackupCatalogEntry.fromJson(Map<String, dynamic> json) {
+    final rawParts = json['partFileIds'];
     return BackupCatalogEntry(
       fileId: json['file_id']?.toString() ?? '',
       messageId: (json['message_id'] as num?)?.toInt() ?? 0,
@@ -49,6 +53,9 @@ class BackupCatalogEntry {
       userId: json['userId']?.toString() ?? '',
       deviceId: json['deviceId']?.toString() ?? '',
       hasCustomPassword: json['hasCustomPassword'] == true,
+      partFileIds: rawParts is List
+          ? rawParts.map((e) => e.toString()).toList()
+          : const [],
     );
   }
 }

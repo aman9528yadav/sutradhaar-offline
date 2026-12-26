@@ -186,6 +186,15 @@ exports.deleteUserByAdmin = onCall(
     }
 
     await db.collection('users').doc(uid).delete().catch(() => {});
+    await db
+        .collection('admin_audit_log')
+        .add({
+          actorUid: callerUid,
+          targetUid: uid,
+          action: 'deleteUser',
+          at: new Date().toISOString(),
+        })
+        .catch(() => {});
 
     return { ok: true, uid };
   }

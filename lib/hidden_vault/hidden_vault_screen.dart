@@ -5,12 +5,14 @@ import 'dart:math' as math;
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../dashboard/models/dashboard_models.dart';
+import '../settings/services/backup_service.dart';
 
 class HiddenVaultScreen extends StatefulWidget {
   static const String routeName = '/hidden_vault';
@@ -90,9 +92,39 @@ class _HiddenVaultScreenState extends State<HiddenVaultScreen>
     });
   }
 
+  static const _secureStorage = FlutterSecureStorage();
+  static const _vaultAesKey = 'sutradhaar_vault_aes_key_v1';
+
+  Future<String> _getOrCreateVaultKey() async {
+    final existing = await _secureStorage.read(key: _vaultAesKey);
+    if (existing != null && existing.isNotEmpty) return existing;
+    final rng = math.Random.secure();
+    final bytes = List<int>.generate(32, (_) => rng.nextInt(256));
+    final generated = base64UrlEncode(bytes);
+    await _secureStorage.write(key: _vaultAesKey, value: generated);
+    return generated;
+  }
+
+  List<Map<String, dynamic>> _decodeVaultList(
+    String raw,
+    String vaultKey,
+    void Function() onMigrated,
+  ) {
+    final trimmed = raw.trim();
+    if (trimmed.startsWith('[')) {
+      onMigrated();
+      return List<Map<String, dynamic>>.from(jsonDecode(trimmed) as List);
+    }
+    final bundle = Map<String, dynamic>.from(jsonDecode(trimmed) as Map);
+    final plain = BackupService.decryptPayload(bundle, vaultKey);
+    return List<Map<String, dynamic>>.from(jsonDecode(plain) as List);
+  }
+
   Future<void> _loadVaultData() async {
+    var needsMigration = false;
     try {
       final prefs = await SharedPreferences.getInstance();
+      final vaultKey = await _getOrCreateVaultKey();
 
       final appDir = await getApplicationSupportDirectory();
       final vaultDir = Directory('${appDir.path}/hidden_vault_media');
@@ -106,34 +138,50 @@ class _HiddenVaultScreenState extends State<HiddenVaultScreen>
 
       final rawSecrets = prefs.getString('sutradhaar_hidden_secrets_v1');
       if (rawSecrets != null) {
-        _secrets = List<Map<String, dynamic>>.from(jsonDecode(rawSecrets));
+        _secrets = _decodeVaultList(rawSecrets, vaultKey, () => needsMigration = true);
       }
 
       final rawNotes = prefs.getString('sutradhaar_hidden_notes_v1');
       if (rawNotes != null) {
-        _notes = List<Map<String, dynamic>>.from(jsonDecode(rawNotes));
+        _notes = _decodeVaultList(rawNotes, vaultKey, () => needsMigration = true);
       }
 
       final rawMedia = prefs.getString('sutradhaar_hidden_media_v1');
       if (rawMedia != null) {
-        _mediaFiles = List<Map<String, dynamic>>.from(jsonDecode(rawMedia));
+        _mediaFiles = _decodeVaultList(rawMedia, vaultKey, () => needsMigration = true);
       }
 
       final rawTrash = prefs.getString('sutradhaar_hidden_trash_v1');
       if (rawTrash != null) {
-        _trashItems = List<Map<String, dynamic>>.from(jsonDecode(rawTrash));
+        _trashItems = _decodeVaultList(rawTrash, vaultKey, () => needsMigration = true);
       }
     } catch (_) {}
+    if (needsMigration) {
+      await _persistData();
+    }
     if (mounted) setState(() => _isLoading = false);
   }
 
   Future<void> _persistData() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('sutradhaar_hidden_secrets_v1', jsonEncode(_secrets));
-      await prefs.setString('sutradhaar_hidden_notes_v1', jsonEncode(_notes));
-      await prefs.setString('sutradhaar_hidden_media_v1', jsonEncode(_mediaFiles));
-      await prefs.setString('sutradhaar_hidden_trash_v1', jsonEncode(_trashItems));
+      final vaultKey = await _getOrCreateVaultKey();
+      await prefs.setString(
+        'sutradhaar_hidden_secrets_v1',
+        BackupService.encryptPayload(jsonEncode(_secrets), vaultKey),
+      );
+      await prefs.setString(
+        'sutradhaar_hidden_notes_v1',
+        BackupService.encryptPayload(jsonEncode(_notes), vaultKey),
+      );
+      await prefs.setString(
+        'sutradhaar_hidden_media_v1',
+        BackupService.encryptPayload(jsonEncode(_mediaFiles), vaultKey),
+      );
+      await prefs.setString(
+        'sutradhaar_hidden_trash_v1',
+        BackupService.encryptPayload(jsonEncode(_trashItems), vaultKey),
+      );
     } catch (_) {}
   }
 

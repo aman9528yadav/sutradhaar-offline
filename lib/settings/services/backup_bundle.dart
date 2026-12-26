@@ -49,8 +49,20 @@ class BackupBundle {
       boxesOut[boxName] = entries;
     }
 
-    // Intentionally empty: flutter_secure_storage is device-bound and must not be exported.
+    // Only include Hidden Vault PIN & AES key in encrypted backups; keep auth/session tokens excluded.
+    const allowedVaultKeys = <String>{
+      'sutradhaar_hidden_vault_pin_v1',
+      'sutradhaar_vault_aes_key_v1',
+    };
     final Map<String, String> secureOut = <String, String>{};
+    try {
+      for (final k in allowedVaultKeys) {
+        final v = await _secureStorage.read(key: k);
+        if (v != null && v.isNotEmpty) {
+          secureOut[k] = v;
+        }
+      }
+    } catch (_) {}
 
     final Map<String, String> filesOut = <String, String>{};
     if (includeFiles) {
@@ -83,8 +95,8 @@ class BackupBundle {
     };
   }
 
-  static const int kMaxSingleFileBytes = 5 * 1024 * 1024; // 5 MB per file
-  static const int kMaxTotalFilesBytes = 12 * 1024 * 1024; // 12 MB raw cap to prevent OOM
+  static const int kMaxSingleFileBytes = 25 * 1024 * 1024; // 25 MB per file
+  static const int kMaxTotalFilesBytes = 250 * 1024 * 1024; // 250 MB cap (uploaded in 15 MB chunks)
 
   static Future<int> _collectDirectoryFiles(
     String rootTag,

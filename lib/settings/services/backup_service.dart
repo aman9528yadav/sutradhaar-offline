@@ -1,6 +1,11 @@
 import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
+import 'package:encrypt/encrypt.dart' as enc;
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Result of a backup export.
@@ -65,44 +70,56 @@ class BackupService {
     return output;
   }
 
-  /// Encrypt plain JSON payload using password.
+  /// Encrypt plain JSON payload using AES-256-GCM (v2).
   static String encryptPayload(String plainJson, String password) {
-    final nowMs = DateTime.now().millisecondsSinceEpoch;
-    final salt = Uint8List.fromList(
-        sha256.convert(utf8.encode('salt_$nowMs')).bytes.sublist(0, 16));
-    final iv = Uint8List.fromList(
-        sha256.convert(utf8.encode('iv_$nowMs')).bytes.sublist(0, 16));
+    final rng = Random.secure();
+    final salt = Uint8List.fromList(List<int>.generate(16, (_) => rng.nextInt(256)));
+    final ivBytes = Uint8List.fromList(List<int>.generate(12, (_) => rng.nextInt(256)));
+    final keyBytes = deriveKey(password, salt);
 
-    final key = deriveKey(password, salt);
-    final plainBytes = Uint8List.fromList(utf8.encode(plainJson));
-    final ciphertextBytes = xorStreamCipher(plainBytes, key, iv);
-
-    final mac = Hmac(sha256, key).convert(ciphertextBytes).bytes;
+    final encrypter = enc.Encrypter(
+      enc.AES(enc.Key(keyBytes), mode: enc.AESMode.gcm),
+    );
+    final encrypted = encrypter.encrypt(plainJson, iv: enc.IV(ivBytes));
 
     final encryptedBundle = {
       'app': kApp,
       'kind': kKindEncrypted,
-      'version': kVersion,
+      'version': 2,
       'createdAt': DateTime.now().toUtc().toIso8601String(),
       'salt': base64Encode(salt),
-      'iv': base64Encode(iv),
-      'mac': base64Encode(mac),
-      'ciphertext': base64Encode(ciphertextBytes),
+      'iv': base64Encode(ivBytes),
+      'ciphertext': encrypted.base64,
     };
 
     return const JsonEncoder.withIndent('  ').convert(encryptedBundle);
   }
 
-  /// Decrypt encrypted payload using password.
+  /// Decrypt encrypted payload (supports both v2 AES-256-GCM and legacy v1).
   static String decryptPayload(
       Map<String, dynamic> encryptedBundle, String password) {
+    final version = (encryptedBundle['version'] as num?)?.toInt() ?? 1;
     final salt = base64Decode(encryptedBundle['salt'].toString());
     final iv = base64Decode(encryptedBundle['iv'].toString());
+    final key = deriveKey(password, salt);
+
+    if (version >= 2) {
+      try {
+        final encrypter = enc.Encrypter(
+          enc.AES(enc.Key(key), mode: enc.AESMode.gcm),
+        );
+        return encrypter.decrypt64(
+          encryptedBundle['ciphertext'].toString(),
+          iv: enc.IV(iv),
+        );
+      } catch (_) {
+        throw const FormatException('Incorrect password for encrypted backup.');
+      }
+    }
+
     final expectedMac = base64Decode(encryptedBundle['mac'].toString());
     final ciphertextBytes =
         base64Decode(encryptedBundle['ciphertext'].toString());
-
-    final key = deriveKey(password, salt);
     final computedMac = Hmac(sha256, key).convert(ciphertextBytes).bytes;
 
     if (computedMac.length != expectedMac.length) {
@@ -150,6 +167,33 @@ class BackupService {
       prefsOut[key] = _encodeEntry(value);
     }
 
+    const secureStorage = FlutterSecureStorage();
+    final Map<String, String> vaultSecureOut = <String, String>{};
+    for (final k in const [
+      'sutradhaar_hidden_vault_pin_v1',
+      'sutradhaar_vault_aes_key_v1',
+    ]) {
+      try {
+        final v = await secureStorage.read(key: k);
+        if (v != null && v.isNotEmpty) vaultSecureOut[k] = v;
+      } catch (_) {}
+    }
+
+    final Map<String, String> vaultMediaOut = <String, String>{};
+    try {
+      final appDir = await getApplicationSupportDirectory();
+      final mediaDir = Directory('${appDir.path}/hidden_vault_media');
+      if (await mediaDir.exists()) {
+        await for (final entity in mediaDir.list(recursive: false, followLinks: false)) {
+          if (entity is! File) continue;
+          final name = entity.path.split(Platform.pathSeparator).last;
+          if (name == '.nomedia') continue;
+          final bytes = await entity.readAsBytes();
+          vaultMediaOut[name] = base64Encode(bytes);
+        }
+      }
+    } catch (_) {}
+
     final bundle = <String, dynamic>{
       'app': kApp,
       'kind': kKind,
@@ -157,6 +201,8 @@ class BackupService {
       'createdAt': DateTime.now().toUtc().toIso8601String(),
       'prefsCount': keys.length,
       'prefs': prefsOut,
+      if (vaultSecureOut.isNotEmpty) 'vaultSecure': vaultSecureOut,
+      if (vaultMediaOut.isNotEmpty) 'vaultMediaFiles': vaultMediaOut,
       'excluded': kExcluded,
       'sensitiveKeys': kSensitiveKeys.where(keys.contains).toList(),
       'note': password != null && password.isNotEmpty
@@ -235,6 +281,39 @@ class BackupService {
     }
 
     await prefs.reload();
+
+    final rawVaultSecure = decoded['vaultSecure'];
+    if (rawVaultSecure is Map) {
+      const secureStorage = FlutterSecureStorage();
+      for (final e in rawVaultSecure.entries) {
+        try {
+          await secureStorage.write(
+            key: e.key.toString(),
+            value: e.value.toString(),
+          );
+          restored++;
+        } catch (_) {}
+      }
+    }
+
+    final rawVaultMedia = decoded['vaultMediaFiles'];
+    if (rawVaultMedia is Map) {
+      try {
+        final appDir = await getApplicationSupportDirectory();
+        final mediaDir = Directory('${appDir.path}/hidden_vault_media');
+        if (!await mediaDir.exists()) {
+          await mediaDir.create(recursive: true);
+        }
+        for (final e in rawVaultMedia.entries) {
+          final safeName = e.key.toString().split('/').last.split('\\').last;
+          if (safeName.isEmpty) continue;
+          final file = File('${mediaDir.path}/$safeName');
+          await file.writeAsBytes(base64Decode(e.value.toString()), flush: true);
+          restored++;
+        }
+      } catch (_) {}
+    }
+
     return BackupRestore(keysRestored: restored);
   }
 

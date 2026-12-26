@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -158,6 +159,7 @@ class BackupController extends ChangeNotifier {
       _customPasswordEnabled = prefs.getBool(_customPwdEnabledKey) ?? false;
     } catch (_) {}
     if (_channelId.isEmpty) _channelId = _testingDefaultChannelId;
+    await _loadCheckpoint();
     await refreshCatalog();
   }
 
@@ -274,6 +276,64 @@ class BackupController extends ChangeNotifier {
   }
 
   static const int kMaxCloudBackups = 4;
+  static const int kChunkBytes = 15 * 1024 * 1024; // 15 MB per Telegram part
+  static const String _backupCheckpointKey = 'sutradhaar_backup_checkpoint_v1';
+
+  double? _transferProgress;
+  String _transferLabel = '';
+  bool _cancelRequested = false;
+  Map<String, dynamic>? _backupCheckpoint;
+
+  double? get transferProgress => _transferProgress;
+  String get transferLabel => _transferLabel;
+  bool get hasBackupCheckpoint => _backupCheckpoint != null;
+  int get checkpointDoneParts =>
+      (_backupCheckpoint?['completedPartIds'] as List?)?.length ?? 0;
+  int get checkpointTotalParts =>
+      (_backupCheckpoint?['totalParts'] as num?)?.toInt() ?? 0;
+
+  void cancelTransfer() {
+    _cancelRequested = true;
+    _setStatus('Pausing at current checkpoint...');
+  }
+
+  Future<void> _loadCheckpoint() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_backupCheckpointKey);
+      if (raw != null && raw.isNotEmpty) {
+        _backupCheckpoint = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _saveCheckpoint(Map<String, dynamic>? cp) async {
+    _backupCheckpoint = cp;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (cp == null) {
+        await prefs.remove(_backupCheckpointKey);
+      } else {
+        await prefs.setString(_backupCheckpointKey, jsonEncode(cp));
+      }
+    } catch (_) {}
+  }
+
+  Future<T> _withRetry<T>(Future<T> Function() fn, {int maxAttempts = 3}) async {
+    Object? lastErr;
+    for (int i = 0; i < maxAttempts; i++) {
+      if (_cancelRequested) throw Exception('Paused by user (checkpoint saved).');
+      try {
+        return await fn();
+      } catch (e) {
+        lastErr = e;
+        if (i + 1 < maxAttempts) {
+          await Future<void>.delayed(Duration(seconds: 1 + i));
+        }
+      }
+    }
+    throw lastErr ?? Exception('Transfer failed');
+  }
 
   Future<void> refreshCatalog() async {
     if (currentUserId.isEmpty) {
@@ -331,6 +391,7 @@ class BackupController extends ChangeNotifier {
     required String botToken,
     required String channelId,
     required String password,
+    bool resumeFromCheckpoint = false,
   }) async {
     if (currentUserId.isEmpty) {
       _setStatus('Sign in first to tie this backup to your account.', isError: true);
@@ -346,6 +407,9 @@ class BackupController extends ChangeNotifier {
     }
 
     _busy = true;
+    _cancelRequested = false;
+    _transferProgress = 0.05;
+    _transferLabel = 'Encrypting app data...';
     _setStatus('Encrypting full app data...');
     try {
       await saveConfig(botToken: botToken, channelId: channelId);
@@ -358,42 +422,121 @@ class BackupController extends ChangeNotifier {
       );
 
       final ts = DateTime.now().toUtc().toIso8601String().replaceAll(':', '-');
-      final shortUid = currentUserId.length > 8
-          ? currentUserId.substring(0, 8)
-          : currentUserId;
-      final fileName = 'sutradhaar_backup_$ts.sbak';
-      final caption = 'sutradhaar_backup | v${BackupBundle.kVersion} | $ts';
+      final rng = Random.secure();
+      final sessionId = (resumeFromCheckpoint &&
+              _backupCheckpoint?['sessionId'] is String)
+          ? _backupCheckpoint!['sessionId'] as String
+          : List<int>.generate(8, (_) => rng.nextInt(256))
+              .map((b) => b.toRadixString(16).padLeft(2, '0'))
+              .join();
 
-      _setStatus('Uploading encrypted backup...');
-      final uploaded = await _telegram.sendDocument(
-        botToken: _botToken,
-        chatId: _channelId,
-        bytes: archive,
-        fileName: fileName,
-        caption: caption,
-      );
+      final totalBytes = archive.length;
+      final totalParts = (totalBytes / kChunkBytes).ceil().clamp(1, 999);
 
+      if (totalParts == 1) {
+        final fileName = 'sutradhaar_${sessionId.substring(0, 8)}_$ts.sbak';
+        final caption = 'sid:$sessionId | v${BackupBundle.kVersion} | $ts';
+        _transferProgress = 0.35;
+        _transferLabel =
+            'Uploading (${(totalBytes / (1024 * 1024)).toStringAsFixed(1)} MB)...';
+        _setStatus('Uploading encrypted backup...');
+        final uploaded = await _withRetry(() => _telegram.sendDocument(
+              botToken: _botToken,
+              chatId: _channelId,
+              bytes: archive,
+              fileName: fileName,
+              caption: caption,
+            ));
+        _transferProgress = 1.0;
+        final entry = BackupCatalogEntry(
+          fileId: uploaded.fileId,
+          messageId: uploaded.messageId,
+          date: DateTime.now().toUtc().toIso8601String(),
+          fileName: uploaded.fileName,
+          size: uploaded.size,
+          channelId: _channelId,
+          userId: currentUserId,
+          deviceId: deviceId,
+          hasCustomPassword: password != defaultAccountPassword(currentUserId),
+        );
+        await BackupCatalog.addEntry(entry);
+        await _saveCheckpoint(null);
+        unawaited(_logBackupToSheet(entry));
+        _catalog = await BackupCatalog.loadForUser(currentUserId);
+        _setStatus('Backup saved to Cloud.');
+        return true;
+      }
+
+      final completedPartIds = resumeFromCheckpoint &&
+              _backupCheckpoint?['completedPartIds'] is List
+          ? List<String>.from(_backupCheckpoint!['completedPartIds'] as List)
+          : <String>[];
+      int? firstMsgId = resumeFromCheckpoint
+          ? (_backupCheckpoint?['firstMessageId'] as num?)?.toInt()
+          : null;
+
+      for (int i = completedPartIds.length; i < totalParts; i++) {
+        if (_cancelRequested) {
+          throw Exception('Paused at part ${i + 1}/$totalParts (checkpoint saved).');
+        }
+        final start = i * kChunkBytes;
+        final end = (start + kChunkBytes > totalBytes)
+            ? totalBytes
+            : start + kChunkBytes;
+        final chunk = Uint8List.sublistView(archive, start, end);
+        final partName =
+            'sutradhaar_${sessionId.substring(0, 8)}_p${i + 1}of${totalParts}_$ts.sbak';
+        final partCaption =
+            'sid:$sessionId | part ${i + 1}/$totalParts | v${BackupBundle.kVersion} | $ts';
+
+        _transferProgress = i / totalParts;
+        _transferLabel =
+            'Uploading part ${i + 1} of $totalParts (${(end / (1024 * 1024)).toStringAsFixed(1)} / ${(totalBytes / (1024 * 1024)).toStringAsFixed(1)} MB)';
+        _setStatus(_transferLabel);
+
+        final uploaded = await _withRetry(() => _telegram.sendDocument(
+              botToken: _botToken,
+              chatId: _channelId,
+              bytes: chunk,
+              fileName: partName,
+              caption: partCaption,
+            ));
+        firstMsgId ??= uploaded.messageId;
+        completedPartIds.add(uploaded.fileId);
+        await _saveCheckpoint({
+          'sessionId': sessionId,
+          'totalParts': totalParts,
+          'completedPartIds': completedPartIds,
+          'firstMessageId': firstMsgId,
+        });
+      }
+
+      _transferProgress = 1.0;
       final entry = BackupCatalogEntry(
-        fileId: uploaded.fileId,
-        messageId: uploaded.messageId,
+        fileId: completedPartIds.first,
+        messageId: firstMsgId ?? DateTime.now().millisecondsSinceEpoch,
         date: DateTime.now().toUtc().toIso8601String(),
-        fileName: uploaded.fileName,
-        size: uploaded.size,
+        fileName: 'sutradhaar_${sessionId.substring(0, 8)}_$ts.sbak',
+        size: totalBytes,
         channelId: _channelId,
         userId: currentUserId,
         deviceId: deviceId,
         hasCustomPassword: password != defaultAccountPassword(currentUserId),
+        partFileIds: completedPartIds,
       );
       await BackupCatalog.addEntry(entry);
+      await _saveCheckpoint(null);
       unawaited(_logBackupToSheet(entry));
       _catalog = await BackupCatalog.loadForUser(currentUserId);
-      _setStatus('Backup saved to Cloud.');
+      _setStatus('Multi-part backup ($totalParts parts) saved to Cloud.');
       return true;
     } catch (e) {
       _setStatus(e.toString(), isError: true);
       return false;
     } finally {
       _busy = false;
+      _transferProgress = null;
+      _transferLabel = '';
       notifyListeners();
     }
   }
@@ -411,18 +554,43 @@ class BackupController extends ChangeNotifier {
         ? password
         : defaultAccountPassword(currentUserId);
     _busy = true;
+    _cancelRequested = false;
+    _transferProgress = 0.05;
+    _transferLabel = 'Downloading backup from Cloud...';
     _setStatus('Downloading backup from Cloud...');
     try {
-      final bytes = await _telegram.downloadFile(
-        botToken: _botToken,
-        fileId: entry.fileId,
-      );
+      Uint8List bytes;
+      if (entry.partFileIds.isEmpty) {
+        bytes = await _withRetry(() => _telegram.downloadFile(
+              botToken: _botToken,
+              fileId: entry.fileId,
+            ));
+        _transferProgress = 0.85;
+      } else {
+        final builder = BytesBuilder(copy: false);
+        final total = entry.partFileIds.length;
+        for (int i = 0; i < total; i++) {
+          _transferProgress = i / total;
+          _transferLabel = 'Downloading part ${i + 1} of $total...';
+          _setStatus(_transferLabel);
+          final partBytes = await _withRetry(() => _telegram.downloadFile(
+                botToken: _botToken,
+                fileId: entry.partFileIds[i],
+              ));
+          builder.add(partBytes);
+        }
+        bytes = builder.toBytes();
+        _transferProgress = 0.95;
+      }
+      _transferLabel = 'Decrypting & restoring data...';
       return await _restoreBytes(bytes, effectivePwd, merge: merge);
     } catch (e) {
       _setStatus(e.toString(), isError: true);
       return false;
     } finally {
       _busy = false;
+      _transferProgress = null;
+      _transferLabel = '';
       notifyListeners();
     }
   }
