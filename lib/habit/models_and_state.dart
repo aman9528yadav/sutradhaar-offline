@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../notifications/app_notification_hub.dart';
 import '../core/events/sutradhaar_event_bus.dart';
+import '../core/theme/theme_controller.dart';
 import 'theme_and_primitives.dart';
 
 const String kStorageKey = 'habit_hub_mobile_state_v3';

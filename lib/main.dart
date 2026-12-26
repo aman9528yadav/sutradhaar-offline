@@ -37,6 +37,7 @@ void main() async {
   }
 
   OneSignalService.instance.initialize(OneSignalService.defaultAppId);
+  unawaited(OneSignalService.instance.requestPermission());
 
   // Initialize Hive for lightning-fast local database storage
   await Hive.initFlutter();
@@ -76,6 +77,15 @@ void main() async {
   };
   remote.onCancelPreWarning = () async {
     await AppNotificationHub.instance.cancel(991002);
+  };
+  remote.onNewRemoteNotification = (id, title, message, channel) async {
+    await AppNotificationHub.instance.showNow(
+      id: id.hashCode.abs() % 900000 + 10000,
+      title: title,
+      body: message,
+      channelId: AppNotificationHub.channelCalendar,
+      channelName: 'Sutradhaar Updates',
+    );
   };
   await remote.initialize();
   SutradhaarGlobalSyncEngine.instance.initialize();
@@ -193,7 +203,7 @@ class _MobileCalendarAppState extends State<MobileCalendarApp>
           final theme = themeController.activeTheme;
           final dark = themeController.isDark;
           return MaterialApp(
-            title: 'Calendar & Panchang',
+            title: 'Sutradhaar',
             debugShowCheckedModeBanner: false,
             localizationsDelegates: const [
               FlutterQuillLocalizations.delegate,

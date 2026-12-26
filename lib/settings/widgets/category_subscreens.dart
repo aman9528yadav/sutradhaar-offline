@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import '../../core/remote/sutradhaar_remote_control.dart';
+import '../../core/theme/theme_controller.dart';
 import '../../dashboard/models/dashboard_models.dart';
 import '../../dashboard/state/sutradhaar_controller.dart';
 import '../models/settings_models.dart';
@@ -389,7 +390,8 @@ class _AppearanceSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = controller.state;
     final t = controller.tokens;
-    final bool isDark = s.colorMode == AppColorMode.dark;
+    final bool isDark =
+        sutradhaarController?.isDark ?? (s.colorMode == AppColorMode.dark);
 
     return Column(
       children: [
@@ -399,7 +401,7 @@ class _AppearanceSection extends StatelessWidget {
           children: [
             SettingToggleRow(
               glyph: isDark ? AppGlyph.moon : AppGlyph.sun,
-              title: 'Dark Mode',
+              title: isDark ? 'Dark Mode' : 'Light Mode',
               subtitle: isDark ? 'Dark theme active across app' : 'Light theme active across app',
               value: isDark,
               tokens: t,
@@ -413,6 +415,8 @@ class _AppearanceSection extends StatelessWidget {
                 final dash = sutradhaarController;
                 if (dash != null && dash.isDark != val) {
                   dash.toggleTheme();
+                } else if (ThemeController.instance.isDark != val) {
+                  ThemeController.instance.setDarkMode(val);
                 }
               },
             ),

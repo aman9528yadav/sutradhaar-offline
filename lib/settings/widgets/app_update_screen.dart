@@ -249,7 +249,7 @@ class _AppUpdateContentState extends State<AppUpdateContent>
       final export = await BackupService.exportBackup();
       final stamp =
           DateTime.now().toIso8601String().replaceAll(':', '-').split('.').first;
-      final saved = await FilePicker.platform.saveFile(
+      final saved = await FilePicker.saveFile(
         dialogTitle: 'Save Sutradhaar Local Backup',
         fileName: 'sutradhaar_backup_$stamp.json',
         type: FileType.custom,

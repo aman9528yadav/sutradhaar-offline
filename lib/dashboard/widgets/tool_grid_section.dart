@@ -1021,7 +1021,7 @@ class FocusRadarSection extends StatelessWidget {
                 const SizedBox(height: 10),
                 if (c.habits.isEmpty)
                   InkWell(
-                    onTap: () => c.launchToolById('habit'),
+                    onTap: () => c.launchToolById('habits'),
                     borderRadius: BorderRadius.circular(16),
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 20),

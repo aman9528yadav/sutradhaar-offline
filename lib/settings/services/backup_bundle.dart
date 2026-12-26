@@ -49,10 +49,11 @@ class BackupBundle {
       boxesOut[boxName] = entries;
     }
 
-    // Only include Hidden Vault PIN & AES key in encrypted backups; keep auth/session tokens excluded.
+    // Include Hidden Vault & Password Vault keys in encrypted backups; keep auth/session tokens excluded.
     const allowedVaultKeys = <String>{
       'sutradhaar_hidden_vault_pin_v1',
       'sutradhaar_vault_aes_key_v1',
+      'sutradhaar_password_vault_v1',
     };
     final Map<String, String> secureOut = <String, String>{};
     try {

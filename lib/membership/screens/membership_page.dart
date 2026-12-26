@@ -84,7 +84,7 @@ class _SutradhaarMembershipPageState extends State<SutradhaarMembershipPage> {
       widget.controller.selectPlanForCheckout(PlanTierId.starter);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Starter (आरंभ) ₹0 plan selected'),
+          content: Text('Starter ₹0 plan selected'),
         ),
       );
       return;
@@ -106,9 +106,7 @@ class _SutradhaarMembershipPageState extends State<SutradhaarMembershipPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            widget.controller.strings.isHi
-                ? 'सदस्यता सफलतापूर्वक सक्रिय हो गई!'
-                : 'Sutradhaar membership activated!',
+            'Sutradhaar membership activated!',
           ),
         ),
       );
@@ -251,8 +249,8 @@ class _SutradhaarMembershipPageState extends State<SutradhaarMembershipPage> {
             borderRadius: BorderRadius.circular(12),
           ),
           alignment: Alignment.center,
-          child: Text(
-            'सू',
+            child: Text(
+            'S',
             style: TextStyle(
               color: t.onAccent,
               fontWeight: FontWeight.w900,
@@ -283,46 +281,6 @@ class _SutradhaarMembershipPageState extends State<SutradhaarMembershipPage> {
                 style: TextStyle(color: t.textMuted, fontSize: 11.5),
               ),
             ],
-          ),
-        ),
-        const SizedBox(width: 6),
-        Semantics(
-          button: true,
-          label: s.isHi ? 'Switch to English' : 'Switch to Hindi',
-          child: InkWell(
-            borderRadius: BorderRadius.circular(20),
-            onTap: () {
-              FeedbackService.selection();
-              c.toggleLanguage();
-            },
-            child: Container(
-              height: 40,
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              decoration: BoxDecoration(
-                color: t.surfaceCard,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: t.borderAccent),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SutradhaarIcon(
-                    SutradhaarGlyph.globe,
-                    size: 14,
-                    color: t.gold,
-                  ),
-                  const SizedBox(width: 5),
-                  Text(
-                    s.isHi ? 'EN' : 'हिं',
-                    style: TextStyle(
-                      color: t.gold,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ],
-              ),
-            ),
           ),
         ),
         const SizedBox(width: 6),
@@ -514,7 +472,7 @@ class _SutradhaarMembershipPageState extends State<SutradhaarMembershipPage> {
           ),
           const SizedBox(height: 8),
           Text(
-            '${plan.englishName} • ${plan.hindiName}',
+            '${plan.englishName}',
             style: TextStyle(
               color: t.textPrimary,
               fontSize: 18,
@@ -1068,18 +1026,18 @@ class _SutradhaarMembershipPageState extends State<SutradhaarMembershipPage> {
     String cycleSuffix;
     switch (c.selectedCycle) {
       case BillingCycle.monthly:
-        cycleSuffix = s.isHi ? '/माह' : '/month';
+        cycleSuffix = '/month';
         break;
       case BillingCycle.annual:
-        cycleSuffix = s.isHi ? '/वर्ष' : '/year';
+        cycleSuffix = '/year';
         break;
       case BillingCycle.lifetime:
-        cycleSuffix = s.isHi ? 'एकमुश्त' : 'one-time';
+        cycleSuffix = 'one-time';
         break;
     }
 
-    final highlights = s.isHi ? plan.highlightsHi : plan.highlightsEn;
-    final badgeText = s.isHi ? plan.badgeHi : plan.badgeEn;
+    final highlights = plan.highlightsEn;
+    final badgeText = plan.badgeEn;
 
     return InkWell(
       borderRadius: BorderRadius.circular(20),
@@ -1112,7 +1070,7 @@ class _SutradhaarMembershipPageState extends State<SutradhaarMembershipPage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '${plan.englishName} • ${plan.hindiName}',
+                        '${plan.englishName}',
                         style: TextStyle(
                           color: t.textPrimary,
                           fontSize: 17,
@@ -1121,7 +1079,7 @@ class _SutradhaarMembershipPageState extends State<SutradhaarMembershipPage> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        s.isHi ? plan.taglineHi : plan.taglineEn,
+                        plan.taglineEn,
                         style: TextStyle(color: t.textMuted, fontSize: 12),
                       ),
                     ],
@@ -1275,7 +1233,7 @@ class _SutradhaarMembershipPageState extends State<SutradhaarMembershipPage> {
                       ),
                       child: Text(
                         plan.id == PlanTierId.starter
-                            ? (s.isHi ? 'आरंभ चुनें' : 'Select Starter')
+                            ? 'Select Starter'
                             : s.proceedCheckout,
                         style: const TextStyle(
                           fontWeight: FontWeight.w800,

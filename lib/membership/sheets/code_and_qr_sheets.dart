@@ -722,7 +722,7 @@ class _QrScannerModalState extends State<QrScannerModal> {
                     MobileScanner(
                       controller: _scannerCtrl,
                       onDetect: _onDetect,
-                      errorBuilder: (context, error, child) {
+                      errorBuilder: (context, error) {
                         return Padding(
                           padding: const EdgeInsets.all(20),
                           child: Column(

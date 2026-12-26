@@ -9,11 +9,15 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/events/sutradhaar_event_bus.dart';
+import '../../core/theme/theme_controller.dart';
 import '../../notifications/app_notification_hub.dart';
 import '../models/apna_khata_models.dart';
 import '../utils/apna_khata_utils.dart';
 class KhataController extends ChangeNotifier {
-  KhataThemeMode _themeMode = KhataThemeMode.emeraldLight;
+  KhataThemeMode get themeMode =>
+      ThemeController.instance.darkMode
+          ? KhataThemeMode.emeraldDark
+          : KhataThemeMode.emeraldLight;
   bool _themeFading = false;
   Timer? _themeFadeTimer;
 
@@ -36,7 +40,6 @@ class KhataController extends ChangeNotifier {
   int _toastCounter = 1;
   final Map<int, Timer> _toastTimers = {};
 
-  KhataThemeMode get themeMode => _themeMode;
   bool get themeFading => _themeFading;
   MainTab get activeTab => _activeTab;
   PartyType get partySegment => _partySegment;
@@ -91,19 +94,8 @@ class KhataController extends ChangeNotifier {
             .toList();
       }
       final prefs = await SharedPreferences.getInstance();
-      final globalRaw = prefs.getString('sutradhaar_settings_v1');
-      if (globalRaw != null && globalRaw.isNotEmpty) {
-        final g = jsonDecode(globalRaw);
-        if (g is Map && g['colorMode'] != null) {
-          _themeMode = g['colorMode'] == 'dark'
-              ? KhataThemeMode.emeraldDark
-              : KhataThemeMode.emeraldLight;
-        }
-      } else if (decoded['themeMode']?.toString() == 'emeraldDark') {
-        _themeMode = KhataThemeMode.emeraldDark;
-      } else if (decoded['themeMode']?.toString() == 'emeraldLight') {
-        _themeMode = KhataThemeMode.emeraldLight;
-      }
+      await ThemeController.instance.load();
+      ThemeController.instance.addListener(_onThemeChanged);
       notifyListeners();
     } catch (_) {}
   }
@@ -117,7 +109,7 @@ class KhataController extends ChangeNotifier {
         'entries': _entries.map((e) => e.toJson()).toList(),
         'cashbook': _cashbook.map((c) => c.toJson()).toList(),
         'staff': _staff.map((s) => s.toJson()).toList(),
-        'themeMode': _themeMode.name,
+        'themeMode': ThemeController.instance.darkMode ? 'emeraldDark' : 'emeraldLight',
       });
       await box.put(kKhataStorageKey, payload);
     } catch (_) {}
@@ -168,11 +160,8 @@ class KhataController extends ChangeNotifier {
   void toggleTheme() {
     KhataFeedback.success();
     _themeFading = true;
-    _themeMode = _themeMode == KhataThemeMode.emeraldLight
-        ? KhataThemeMode.emeraldDark
-        : KhataThemeMode.emeraldLight;
+    ThemeController.instance.setDarkMode(!ThemeController.instance.darkMode);
     notifyListeners();
-    _persistToStorage();
 
     _themeFadeTimer?.cancel();
     _themeFadeTimer = Timer(kThemeTransitionDuration, () {
@@ -737,12 +726,17 @@ class KhataController extends ChangeNotifier {
 
   @override
   void dispose() {
+    ThemeController.instance.removeListener(_onThemeChanged);
     _themeFadeTimer?.cancel();
     for (final t in _toastTimers.values) {
       t.cancel();
     }
     _toastTimers.clear();
     super.dispose();
+  }
+
+  void _onThemeChanged() {
+    notifyListeners();
   }
 }
 

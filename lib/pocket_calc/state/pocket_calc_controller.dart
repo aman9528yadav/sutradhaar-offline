@@ -5,6 +5,7 @@ import '../logic/calc_engine.dart';
 import '../models/calc_models.dart';
 import '../services/app_feedback.dart';
 import '../theme/pocket_theme.dart';
+import '../../core/theme/theme_controller.dart';
 
 class PocketCalcController extends ChangeNotifier {
   static const String _prefPaletteKey = 'pocketcalc_palette_v1';
@@ -19,7 +20,7 @@ class PocketCalcController extends ChangeNotifier {
   final List<CalcTab> _tabHistory = [];
 
   PocketPalette _palette = PocketPalette.emerald;
-  bool _isDarkMode = true;
+  bool get _isDarkMode => ThemeController.instance.darkMode;
   bool _isThemeMenuOpen = false;
   bool _soundEnabled = true;
 
@@ -45,7 +46,7 @@ class PocketCalcController extends ChangeNotifier {
   CalcTab get activeTab => _activeTab;
   bool get canPopTabHistory => _tabHistory.isNotEmpty;
   PocketPalette get palette => _palette;
-  bool get isDarkMode => _isDarkMode;
+  bool get isDarkMode => ThemeController.instance.darkMode;
   bool get isThemeMenuOpen => _isThemeMenuOpen;
   bool get soundEnabled => _soundEnabled;
   AppCurrencyCode get currencyCode => _currencyCode;
@@ -117,15 +118,8 @@ class PocketCalcController extends ChangeNotifier {
       if (savedPalette != null) {
         _palette = PocketPaletteMeta.fromKey(savedPalette);
       }
-      final globalRaw = prefs.getString('sutradhaar_settings_v1');
-      if (globalRaw != null && globalRaw.isNotEmpty) {
-        final g = jsonDecode(globalRaw);
-        if (g is Map && g['colorMode'] != null) {
-          _isDarkMode = g['colorMode'] == 'dark';
-        }
-      } else if (prefs.containsKey(_prefDarkModeKey)) {
-        _isDarkMode = prefs.getBool(_prefDarkModeKey) ?? true;
-      }
+      await ThemeController.instance.load();
+      ThemeController.instance.addListener(_onThemeChanged);
       final savedCurrency = prefs.getString(_prefCurrencyKey);
       if (savedCurrency != null) {
         for (final code in AppCurrencyCode.values) {
@@ -146,7 +140,6 @@ class PocketCalcController extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_prefPaletteKey, _palette.key);
-      await prefs.setBool(_prefDarkModeKey, _isDarkMode);
       await prefs.setString(_prefCurrencyKey, _currencyCode.name);
       await prefs.setBool(_prefSoundKey, _soundEnabled);
     } catch (_) {}
@@ -248,10 +241,12 @@ class PocketCalcController extends ChangeNotifier {
   }
 
   void setDarkMode(bool dark) {
-    if (_isDarkMode == dark) return;
-    _isDarkMode = dark;
+    ThemeController.instance.setDarkMode(dark);
     AppFeedback.selection(playSound: _soundEnabled);
-    _savePreferences();
+    notifyListeners();
+  }
+
+  void _onThemeChanged() {
     notifyListeners();
   }
 
@@ -367,5 +362,11 @@ class PocketCalcController extends ChangeNotifier {
     _participants.removeWhere((p) => p.id == id);
     AppFeedback.light(playSound: _soundEnabled);
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    ThemeController.instance.removeListener(_onThemeChanged);
+    super.dispose();
   }
 }

@@ -8,6 +8,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../calendar_core.dart' as core;
 import '../../core/remote/sutradhaar_remote_control.dart';
+import '../../core/theme/theme_controller.dart';
 import '../../history/state/history_controller.dart' hide ToastMessage;
 import '../../settings/models/settings_models.dart';
 import '../models/dashboard_models.dart';
@@ -74,7 +75,7 @@ class SutradhaarController extends ChangeNotifier with WidgetsBindingObserver {
     super.dispose();
   }
 
-  bool _isDark = false;
+  bool _isDark = ThemeController.instance.isDark;
   bool get isDark => _isDark;
   SutradhaarTokens get tokens => SutradhaarTokens(_isDark);
 
@@ -159,6 +160,24 @@ class SutradhaarController extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> syncFromStorage({int calendarDoneCount = 0}) async {
     try {
       final prefs = await SharedPreferences.getInstance();
+
+      // Keep dashboard theme synced with persisted global theme.
+      bool resolvedDark = ThemeController.instance.isDark;
+      final settingsRaw = prefs.getString('sutradhaar_settings_v1');
+      if (settingsRaw != null && settingsRaw.isNotEmpty) {
+        try {
+          final decodedSettings = jsonDecode(settingsRaw);
+          if (decodedSettings is Map && decodedSettings['colorMode'] != null) {
+            resolvedDark = decodedSettings['colorMode'].toString() == 'dark';
+          }
+        } catch (_) {}
+      }
+      if (_isDark != resolvedDark) {
+        _isDark = resolvedDark;
+      }
+      if (ThemeController.instance.isDark != resolvedDark) {
+        unawaited(ThemeController.instance.setDarkMode(resolvedDark));
+      }
 
       final savedPinned = prefs.getStringList('sutradhaar_pinned_quick_apps_v1');
       if (savedPinned != null && savedPinned.isNotEmpty) {
@@ -824,6 +843,7 @@ class SutradhaarController extends ChangeNotifier with WidgetsBindingObserver {
     SutradhaarFeedback.selection();
     _isDark = !_isDark;
     notifyListeners();
+    unawaited(ThemeController.instance.setDarkMode(_isDark));
     unawaited(_persistGlobalDarkMode(_isDark));
   }
 

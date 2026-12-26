@@ -221,7 +221,7 @@ class _ScanTabState extends State<ScanTab> {
                     if (c.cameraActive)
                       MobileScanner(
                         controller: _scannerController,
-                        errorBuilder: (context, error, child) => const Center(
+                        errorBuilder: (context, error) => const Center(
                           child: CircularProgressIndicator(color: Colors.white54),
                         ),
                         onDetect: (BarcodeCapture capture) {

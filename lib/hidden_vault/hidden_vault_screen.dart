@@ -952,22 +952,22 @@ class _HiddenVaultScreenState extends State<HiddenVaultScreen>
         sourceUri = pickedMap['sourceUri'] as String?;
         if (savedPath.isEmpty || !await File(savedPath).exists()) return;
       } else {
-        FilePickerResult? result;
+        List<PlatformFile> files;
         if (category == 'photos') {
-          result = await FilePicker.platform.pickFiles(type: FileType.image);
+          files = await FilePicker.pickFiles(type: FileType.image);
         } else if (category == 'videos') {
-          result = await FilePicker.platform.pickFiles(type: FileType.video);
+          files = await FilePicker.pickFiles(type: FileType.video);
         } else if (category == 'audio') {
-          result = await FilePicker.platform.pickFiles(type: FileType.audio);
+          files = await FilePicker.pickFiles(type: FileType.audio);
         } else {
-          result = await FilePicker.platform.pickFiles(
+          files = await FilePicker.pickFiles(
             type: FileType.custom,
             allowedExtensions: ['pdf', 'doc', 'docx', 'txt'],
           );
         }
 
-        if (result == null || result.files.isEmpty) return;
-        final picked = result.files.single;
+        if (files.isEmpty) return;
+        final picked = files.single;
         fileName = picked.name;
         fallbackSourcePath = picked.path;
 
@@ -975,10 +975,10 @@ class _HiddenVaultScreenState extends State<HiddenVaultScreen>
         final savedFile = File('${vaultDir.path}/$outName');
         if (picked.path != null) {
           await File(picked.path!).copy(savedFile.path);
-        } else if (picked.bytes != null) {
-          await savedFile.writeAsBytes(picked.bytes!);
         } else {
-          return;
+          final bytes = await picked.readAsBytes();
+          if (bytes.isEmpty) return;
+          await savedFile.writeAsBytes(bytes);
         }
         savedPath = savedFile.path;
       }

@@ -288,9 +288,9 @@ class _TelegramBackupScreenState extends State<TelegramBackupScreen> {
   }
 
   Future<void> _handleImportFile() async {
-    final result = await FilePicker.platform.pickFiles(type: FileType.any);
-    if (result == null || result.files.isEmpty) return;
-    final path = result.files.single.path;
+    final files = await FilePicker.pickFiles(type: FileType.any);
+    if (files.isEmpty) return;
+    final path = files.single.path;
     if (path == null) return;
     final opts = await _askRestoreOptions(
       title: 'Import Backup File',

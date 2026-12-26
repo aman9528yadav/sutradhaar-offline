@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../core/theme/theme_controller.dart';
 import '../models/history_item.dart';
 import '../../core/events/sutradhaar_event_bus.dart';
 import '../services/feedback_service.dart';
@@ -374,13 +375,21 @@ class HistoryController extends ChangeNotifier {
       if (loaded.isNotEmpty) {
         _items = loaded;
       }
+      await ThemeController.instance.load();
+      ThemeController.instance.addListener(_onThemeChanged);
       notifyListeners();
     } catch (_) {}
   }
 
-  bool get isDark => _isDark;
+  bool get isDark => ThemeController.instance.darkMode;
   AppThemeTokens get tokens =>
-      _isDark ? AppThemeTokens.dark : AppThemeTokens.light;
+      ThemeController.instance.darkMode
+          ? AppThemeTokens.dark
+          : AppThemeTokens.light;
+
+  void _onThemeChanged() {
+    notifyListeners();
+  }
 
   List<HistoryItem> get allItems => List.unmodifiable(_items);
   HistoryToolType get selectedCategory => _selectedCategory;

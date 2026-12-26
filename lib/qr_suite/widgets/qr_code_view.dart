@@ -381,7 +381,7 @@ class QrExportService {
     required String filename,
   }) async {
     try {
-      final String? savedPath = await FilePicker.platform.saveFile(
+      final Uri? savedPath = await FilePicker.saveFile(
         dialogTitle: 'Save QR',
         fileName: filename,
         bytes: bytes,

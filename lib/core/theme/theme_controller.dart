@@ -41,6 +41,18 @@ class ThemeController extends ChangeNotifier {
             kAppThemes.containsKey(decoded['themeId'])) {
           _themeId = decoded['themeId'].toString();
         }
+      } else {
+        // Migration fallback: read legacy theme key used by Settings page.
+        final legacyRaw = prefs.getString('sutradhaar_settings_v1');
+        if (legacyRaw != null && legacyRaw.isNotEmpty) {
+          try {
+            final legacy = jsonDecode(legacyRaw) as Map<String, dynamic>;
+            final mode = legacy['colorMode']?.toString();
+            if (mode == 'dark') {
+              _darkMode = true;
+            }
+          } catch (_) {}
+        }
       }
     } catch (_) {
       // Keep defaults on any read error.

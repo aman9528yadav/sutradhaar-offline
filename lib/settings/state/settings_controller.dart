@@ -10,6 +10,7 @@ import '../models/settings_models.dart';
 import '../services/backup_service.dart';
 import '../services/feedback_service.dart';
 import '../theme/sutradhaar_theme.dart';
+import '../../core/theme/theme_controller.dart';
 
 class ToastMessage {
   final String text;
@@ -21,7 +22,11 @@ class ToastMessage {
 class SettingsController extends ChangeNotifier {
   static const String _storageKey = 'sutradhaar_settings_v1';
 
-  SutradhaarSettingsState _state = const SutradhaarSettingsState();
+  SutradhaarSettingsState _state = SutradhaarSettingsState(
+    colorMode: ThemeController.instance.isDark
+        ? AppColorMode.dark
+        : AppColorMode.light,
+  );
   ToastMessage? _toast;
   Timer? _toastTimer;
 
@@ -112,6 +117,9 @@ class SettingsController extends ChangeNotifier {
           : 'Light Mode enabled',
       feedback: FeedbackKind.light,
     );
+    unawaited(
+      ThemeController.instance.setDarkMode(nextMode == AppColorMode.dark),
+    );
   }
 
   /// Full local backup of ALL app data (SharedPreferences) -> saved JSON file.
@@ -127,7 +135,7 @@ class SettingsController extends ChangeNotifier {
           ? 'sutradhaar_encrypted_backup_$stamp.json'
           : 'sutradhaar_backup_$stamp.json';
 
-      final String? savedPath = await FilePicker.platform.saveFile(
+      final Uri? savedPath = await FilePicker.saveFile(
         dialogTitle: 'Save Sutradhaar Backup',
         fileName: filename,
         type: FileType.custom,
@@ -150,19 +158,17 @@ class SettingsController extends ChangeNotifier {
 
   Future<String?> pickBackupFileContent() async {
     try {
-      final FilePickerResult? result = await FilePicker.platform.pickFiles(
+      final List<PlatformFile> files = await FilePicker.pickFiles(
         type: FileType.custom,
         allowedExtensions: <String>['json'],
-        withData: true,
       );
-      if (result == null || result.files.isEmpty) return null;
+      if (files.isEmpty) return null;
 
-      final PlatformFile picked = result.files.single;
-      if (picked.bytes != null) {
-        return utf8.decode(picked.bytes!);
-      } else if (picked.path != null) {
+      final PlatformFile picked = files.single;
+      if (picked.path != null) {
         return await File(picked.path!).readAsString();
       }
+      return utf8.decode(await picked.readAsBytes());
     } catch (e) {
       showToast('Could not read backup file', isError: true);
     }

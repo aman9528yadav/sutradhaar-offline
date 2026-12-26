@@ -357,8 +357,8 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
 
   Future<void> _pickDocument() async {
     try {
-      final result = await FilePicker.platform.pickFiles(type: FileType.any);
-      final file = result?.files.single;
+      final files = await FilePicker.pickFiles(type: FileType.any);
+      final file = files.isNotEmpty ? files.single : null;
       if (file == null || file.path == null) return;
       final dir = await getApplicationDocumentsDirectory();
       final dest = File('${dir.path}/note_doc_${DateTime.now().millisecondsSinceEpoch}_${file.name}');

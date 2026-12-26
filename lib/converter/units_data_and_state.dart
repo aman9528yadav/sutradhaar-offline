@@ -5,8 +5,9 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
-import 'theme_and_primitives.dart';
 
+import 'theme_and_primitives.dart';
+import '../../core/theme/theme_controller.dart';
 // ============================================================================
 // 1. IMMUTABLE DATA MODELS
 // ============================================================================
@@ -1121,7 +1122,7 @@ class ConverterController extends ChangeNotifier {
 
   // Theme & Haptics/Sound
   String palette = 'emerald';
-  bool darkTheme = false;
+  bool get darkTheme => ThemeController.instance.darkMode;
   bool hapticsEnabled = true;
   bool soundEnabled = true;
 
@@ -1453,16 +1454,19 @@ class ConverterController extends ChangeNotifier {
           palette = map['palette'] as String;
         }
         final globalRaw = _prefs?.getString('sutradhaar_settings_v1');
+        // Legacy key no longer used for theme; ThemeController is the single source.
         if (globalRaw != null && globalRaw.isNotEmpty) {
-          final g = jsonDecode(globalRaw);
-          if (g is Map && g['colorMode'] != null) {
-            darkTheme = g['colorMode'] == 'dark';
-          } else {
-            darkTheme = map['darkTheme'] == true;
-          }
-        } else {
-          darkTheme = map['darkTheme'] == true;
+          // Read palette only from legacy key if present; darkTheme comes from ThemeController.
+          try {
+            final g = jsonDecode(globalRaw);
+            if (g is Map && g['palette'] is String &&
+                kThemePalettes.any((p) => p.id == g['palette'])) {
+              palette = g['palette'] as String;
+            }
+          } catch (_) {}
         }
+        await ThemeController.instance.load();
+        ThemeController.instance.addListener(_onThemeChanged);
         hapticsEnabled = map['hapticsEnabled'] != false;
         soundEnabled = map['soundEnabled'] != false;
         FeedbackService.hapticsEnabled = hapticsEnabled;
@@ -1543,7 +1547,6 @@ class ConverterController extends ChangeNotifier {
     try {
       final Map<String, dynamic> payload = {
         'palette': palette,
-        'darkTheme': darkTheme,
         'hapticsEnabled': hapticsEnabled,
         'soundEnabled': soundEnabled,
         'system': system,
@@ -1596,7 +1599,7 @@ class ConverterController extends ChangeNotifier {
   Future<void> resetAllSavedData() async {
     await _prefs?.remove(_storageKey);
     palette = 'emerald';
-    darkTheme = false;
+    await ThemeController.instance.setDarkMode(false);
     system = 'international';
     category = 'length';
     fromUnitId = 'm';
@@ -1681,8 +1684,7 @@ class ConverterController extends ChangeNotifier {
   }
 
   void toggleDarkTheme() {
-    darkTheme = !darkTheme;
-    _persist();
+    ThemeController.instance.setDarkMode(!ThemeController.instance.darkMode);
     _safeNotify();
   }
 
@@ -1720,7 +1722,7 @@ class ConverterController extends ChangeNotifier {
 
   void resetThemeAndFormatting() {
     palette = 'emerald';
-    darkTheme = false;
+    ThemeController.instance.setDarkMode(false);
     precision = 'auto';
     scientificMode = false;
     numberLocale = 'en-IN';
@@ -2187,8 +2189,13 @@ class ConverterController extends ChangeNotifier {
 
   @override
   void dispose() {
+    ThemeController.instance.removeListener(_onThemeChanged);
     _isDisposed = true;
     _toastTimer?.cancel();
     super.dispose();
+  }
+
+  void _onThemeChanged() {
+    _safeNotify();
   }
 }

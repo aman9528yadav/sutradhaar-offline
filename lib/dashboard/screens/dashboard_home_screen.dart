@@ -45,6 +45,7 @@ import '../../security/state/security_controller.dart';
 import '../../security/models/security_models.dart';
 import '../../settings/screens/sutradhaar_settings_shell.dart'
     show SutradhaarSettingsShell;
+import '../../settings/models/settings_models.dart' show AppColorMode;
 import '../../settings/state/settings_controller.dart' show SettingsController;
 import '../../timer_stopwatch/models/timer_models.dart' show AppMode;
 import '../../timer_stopwatch/timer_stopwatch_entry.dart' show TimerStopwatchScreen;
@@ -1701,10 +1702,20 @@ class _SettingsTabState extends State<_SettingsTab> {
     _sc = SettingsController();
     // ignore: discarded_futures
     _sc.loadFromStorage();
+    widget.controller.addListener(_syncThemeFromDashboard);
+  }
+
+  void _syncThemeFromDashboard() {
+    final targetMode =
+        widget.controller.isDark ? AppColorMode.dark : AppColorMode.light;
+    if (_sc.state.colorMode != targetMode) {
+      _sc.updateState(_sc.state.copyWith(colorMode: targetMode));
+    }
   }
 
   @override
   void dispose() {
+    widget.controller.removeListener(_syncThemeFromDashboard);
     _sc.dispose();
     super.dispose();
   }
