@@ -725,8 +725,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
       children: [
         Column(
           children: [
-            // Old duplicate bottom bar replaced by top QuillSimpleToolbar + Quick Insert strip
-            if (false)
+            if (!_focusMode)
               AnimatedContainer(
                 duration: const Duration(milliseconds: 200),
                 height: 54,
