@@ -13,6 +13,7 @@ import 'core/remote/apk_update_downloader.dart';
 import 'core/remote/sutradhaar_maintenance_gate.dart';
 import 'core/remote/sutradhaar_remote_control.dart';
 import 'core/services/onesignal_service.dart';
+import 'core/theme/theme_controller.dart';
 import 'dashboard_screen.dart';
 import 'notifications/app_notification_hub.dart';
 import 'settings/state/backup_controller.dart';
@@ -39,11 +40,20 @@ void main() async {
 
   // Initialize Hive for lightning-fast local database storage
   await Hive.initFlutter();
-  await Hive.openBox('apna_khata_box');
-  await Hive.openBox('notes_box');
-  await Hive.openBox('warranty_vault_box');
-  await Hive.openBox('settings_box');
+  try {
+    await Hive.openBox('apna_khata_box');
+  } catch (_) {}
+  try {
+    await Hive.openBox('notes_box');
+  } catch (_) {}
+  try {
+    await Hive.openBox('warranty_vault_box');
+  } catch (_) {}
+  try {
+    await Hive.openBox('settings_box');
+  } catch (_) {}
   await SecurityController.instance.initialize();
+  await ThemeController.instance.load();
   final remote = SutradhaarRemoteControl.instance;
   remote.onBackOnlineNotify = (title, body) async {
     await AppNotificationHub.instance.showNow(
@@ -85,6 +95,7 @@ class _MobileCalendarAppState extends State<MobileCalendarApp>
     with WidgetsBindingObserver {
   late final CalendarController _controller;
   late final SecurityController _sec;
+  bool _controllerInitFailed = false;
   final GlobalKey<NavigatorState> _lockOverlayNavKey =
       GlobalKey<NavigatorState>(debugLabel: 'lock_overlay_nav');
   final GlobalKey<NavigatorState> _gateOverlayNavKey =
@@ -96,13 +107,23 @@ class _MobileCalendarAppState extends State<MobileCalendarApp>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _controller = CalendarController();
+    try {
+      _controller = CalendarController();
+    } catch (_) {
+      _controllerInitFailed = true;
+      _controller = CalendarController();
+    }
     BackupController.onDataRestored = () => _controller.reloadFromStorage();
     _sec = SecurityController.instance;
     AppNotificationHub.instance.requestStartupPermissionsIfNeeded();
+    ThemeController.instance.addListener(_onThemeChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       FlutterNativeSplash.remove();
     });
+  }
+
+  void _onThemeChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
@@ -155,6 +176,7 @@ class _MobileCalendarAppState extends State<MobileCalendarApp>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    ThemeController.instance.removeListener(_onThemeChanged);
     _controller.dispose();
     super.dispose();
   }
@@ -165,10 +187,11 @@ class _MobileCalendarAppState extends State<MobileCalendarApp>
       behavior: HitTestBehavior.translucent,
       onPointerDown: (_) => _sec.resetUserActivityTimer(),
       child: ListenableBuilder(
-        listenable: _controller,
+        listenable: ThemeController.instance,
         builder: (context, _) {
-          final theme = _controller.activeTheme;
-          final dark = _controller.darkMode;
+          final themeController = ThemeController.instance;
+          final theme = themeController.activeTheme;
+          final dark = themeController.isDark;
           return MaterialApp(
             title: 'Calendar & Panchang',
             debugShowCheckedModeBanner: false,
@@ -191,25 +214,35 @@ class _MobileCalendarAppState extends State<MobileCalendarApp>
                 child: child ?? const SizedBox.shrink(),
               ),
             ),
-            home: (Hive.box('settings_box')
-                        .get('skip_splash_screen', defaultValue: false) ==
-                    true)
-                ? Builder(
-                    builder: (_) {
-                      FlutterNativeSplash.remove();
-                      return DashboardScreen(
-                        controller: _controller,
-                        calendarBuilder: (c) => CalendarScreen(controller: c),
-                      );
-                    },
-                  )
-                : SutradhaarSplashScreen(
-                    isDark: dark,
-                    nextBuilder: (_) => DashboardScreen(
-                      controller: _controller,
-                      calendarBuilder: (c) => CalendarScreen(controller: c),
+            home: _controllerInitFailed
+                ? const Scaffold(
+                    body: Center(
+                      child: Text(
+                        'Sutradhaar failed to load calendar data. '
+                        'Please restart the app.',
+                        textAlign: TextAlign.center,
+                      ),
                     ),
-                  ),
+                  )
+                : (Hive.box('settings_box')
+                            .get('skip_splash_screen', defaultValue: false) ==
+                        true)
+                    ? Builder(
+                        builder: (_) {
+                          FlutterNativeSplash.remove();
+                          return DashboardScreen(
+                            controller: _controller,
+                            calendarBuilder: (c) => CalendarScreen(controller: c),
+                          );
+                        },
+                      )
+                    : SutradhaarSplashScreen(
+                        isDark: dark,
+                        nextBuilder: (_) => DashboardScreen(
+                          controller: _controller,
+                          calendarBuilder: (c) => CalendarScreen(controller: c),
+                        ),
+                      ),
           );
         },
       ),

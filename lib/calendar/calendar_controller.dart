@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../core/theme/theme_controller.dart';
 import '../notifications/app_notification_hub.dart';
 import '../core/events/sutradhaar_event_bus.dart';
 import 'calendar_theme.dart';
@@ -18,8 +19,10 @@ class CalendarController extends ChangeNotifier {
   final DateTime today = DateTime.now();
   late final String todayKey = toDateKey(today);
 
-  bool darkMode = false;
-  String themeId = 'emerald';
+  bool get darkMode => ThemeController.instance.darkMode;
+  set darkMode(bool value) => ThemeController.instance.setDarkMode(value);
+  String get themeId => ThemeController.instance.themeId;
+  set themeId(String value) => ThemeController.instance.setThemeId(value);
   String cityId = 'delhi';
   String customLat = '28.6139';
   String customLng = '77.2090';
@@ -48,6 +51,11 @@ class CalendarController extends ChangeNotifier {
     events = generateIndianFestivals2020To2050();
     _loadSavedState();
     _setupEventBusSubscriptions();
+    ThemeController.instance.addListener(_onThemeControllerChanged);
+  }
+
+  void _onThemeControllerChanged() {
+    notifyListeners();
   }
 
   void _setupEventBusSubscriptions() {
@@ -103,6 +111,7 @@ class CalendarController extends ChangeNotifier {
   void dispose() {
     _warrantySub?.cancel();
     _habitSub?.cancel();
+    ThemeController.instance.removeListener(_onThemeControllerChanged);
     super.dispose();
   }
 
@@ -193,28 +202,6 @@ class CalendarController extends ChangeNotifier {
       if (raw != null && raw.isNotEmpty) {
         final decoded = jsonDecode(raw);
         if (decoded is Map<String, dynamic>) {
-          final globalRaw = prefs.getString('sutradhaar_settings_v1');
-          if (globalRaw != null && globalRaw.isNotEmpty) {
-            final g = jsonDecode(globalRaw);
-            if (g is Map && g['colorMode'] != null) {
-              darkMode = g['colorMode'] == 'dark';
-            }
-          } else if (decoded['darkMode'] is bool) {
-            darkMode = decoded['darkMode'] as bool;
-          }
-          final key = decoded['themeKey']?.toString();
-          if (key != null) {
-            for (final t in kAppThemes.values) {
-              if (t.lightKey == key || t.darkKey == key) {
-                themeId = t.id;
-                break;
-              }
-            }
-          } else if (decoded['themeId'] != null &&
-              kAppThemes.containsKey(decoded['themeId'])) {
-            themeId = decoded['themeId'].toString();
-          }
-
           if (decoded['cityId'] != null &&
               kCities.any((c) => c.id == decoded['cityId'])) {
             cityId = decoded['cityId'].toString();
@@ -265,9 +252,6 @@ class CalendarController extends ChangeNotifier {
       await prefs.setString(
         _storageKey,
         jsonEncode({
-          'darkMode': darkMode,
-          'themeId': themeId,
-          'themeKey': activeThemeKey,
           'cityId': cityId,
           'customCoords': {'lat': customLat, 'lng': customLng},
           'showPanchang': showPanchang,

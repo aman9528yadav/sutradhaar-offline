@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../core/theme/theme_controller.dart';
 import '../../notifications/app_notification_hub.dart';
 import '../models/note_models.dart';
 import '../services/feedback_service.dart';
@@ -11,10 +12,10 @@ import '../theme/app_theme.dart';
 class NotesController extends ChangeNotifier {
   static const String _storageKeyNotes = 'sutradhaar_notes_v1';
   static const String _storageKeyPin = 'sutradhaar_vault_pin_v1';
-  static const String _storageKeyDark = 'sutradhaar_dark_mode_v1';
   static const String _storageKeyPalette = 'sutradhaar_palette_v1';
 
-  bool _darkMode = false;
+  bool get darkMode => ThemeController.instance.darkMode;
+  set darkMode(bool value) => ThemeController.instance.setDarkMode(value);
   AppPalette _palette = AppPalette.emerald;
   List<NoteItem> _notes = SeedNotesData.initialNotes();
   String _vaultPin = '';
@@ -28,9 +29,9 @@ class NotesController extends ChangeNotifier {
   String _toastMessage = '';
   Timer? _toastTimer;
 
-  bool get darkMode => _darkMode;
   AppPalette get palette => _palette;
-  AppThemeTokens get tokens => AppThemeTokens.resolve(_palette, _darkMode);
+  AppThemeTokens get tokens =>
+      AppThemeTokens.resolve(_palette, ThemeController.instance.darkMode);
   List<NoteItem> get allNotes => List.unmodifiable(_notes);
   String get vaultPin => _vaultPin;
   bool get hasVaultPin => _vaultPin.length == 4;
@@ -83,7 +84,8 @@ class NotesController extends ChangeNotifier {
   Future<void> init() async {
     try {
       final box = Hive.box('notes_box');
-      _darkMode = box.get(_storageKeyDark) ?? false;
+      await ThemeController.instance.load();
+      ThemeController.instance.addListener(_onThemeChanged);
       _palette = AppPalette.fromName(box.get(_storageKeyPalette));
       final savedPin = box.get(_storageKeyPin) as String?;
       if (savedPin != null && savedPin.length == 4) {
@@ -106,7 +108,6 @@ class NotesController extends ChangeNotifier {
   Future<void> _persist() async {
     try {
       final box = Hive.box('notes_box');
-      await box.put(_storageKeyDark, _darkMode);
       await box.put(_storageKeyPalette, _palette.name);
       await box.put(_storageKeyPin, _vaultPin);
       final jsonStr = jsonEncode(_notes.map((n) => n.toJson()).toList());
@@ -161,8 +162,12 @@ class NotesController extends ChangeNotifier {
 
   void toggleDarkMode() {
     FeedbackService.selection();
-    _darkMode = !_darkMode;
+    ThemeController.instance.setDarkMode(!ThemeController.instance.darkMode);
     _persist();
+    notifyListeners();
+  }
+
+  void _onThemeChanged() {
     notifyListeners();
   }
 
@@ -348,6 +353,7 @@ class NotesController extends ChangeNotifier {
 
   @override
   void dispose() {
+    ThemeController.instance.removeListener(_onThemeChanged);
     _toastTimer?.cancel();
     super.dispose();
   }

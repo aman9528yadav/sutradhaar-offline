@@ -25,7 +25,7 @@ class _WarrantyVaultScreenState extends State<WarrantyVaultScreen> {
   void initState() {
     super.initState();
     _controller = VaultController();
-    _controller.initialize(globalDarkMode: widget.darkMode);
+    _controller.initialize();
   }
 
   @override

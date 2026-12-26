@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../notifications/app_notification_hub.dart';
 import '../../core/events/sutradhaar_event_bus.dart';
+import '../../core/theme/theme_controller.dart';
 
 import '../models/warranty_models.dart';
 import '../services/feedback_service.dart';
@@ -178,8 +179,10 @@ class VaultController extends ChangeNotifier {
   List<WarrantyItem> get warranties => _warranties;
   VaultPrefs get prefs => _prefs;
   VaultThemeTokens get tokens =>
-      _prefs.darkMode ? VaultThemeTokens.dark : VaultThemeTokens.light;
-  bool get darkMode => _prefs.darkMode;
+      ThemeController.instance.darkMode
+          ? VaultThemeTokens.dark
+          : VaultThemeTokens.light;
+  bool get darkMode => ThemeController.instance.darkMode;
   int get reminderCadenceDays => _prefs.reminderCadenceDays;
 
   VaultTab get activeTab => _activeTab;
@@ -193,12 +196,15 @@ class VaultController extends ChangeNotifier {
   String? get toastMessage => _toastMessage;
   String? get copiedSerialId => _copiedSerialId;
 
-  Future<void> initialize({bool? globalDarkMode}) async {
+  Future<void> initialize() async {
     _warranties = await _storage.loadWarranties();
     _prefs = await _storage.loadPrefs();
-    if (globalDarkMode != null) {
-      _prefs = _prefs.copyWith(darkMode: globalDarkMode);
-    }
+    await ThemeController.instance.load();
+    ThemeController.instance.addListener(_onThemeChanged);
+    notifyListeners();
+  }
+
+  void _onThemeChanged() {
     notifyListeners();
   }
 
@@ -573,10 +579,11 @@ class VaultController extends ChangeNotifier {
 
       case ToggleDarkModeEvent():
         VaultFeedback.selection();
-        final bool next = !_prefs.darkMode;
-        _prefs = _prefs.copyWith(darkMode: next);
-        _storage.savePrefs(_prefs);
-        showToast(next ? 'Dark mode enabled' : 'Emerald light mode enabled');
+        ThemeController.instance.setDarkMode(
+            !ThemeController.instance.darkMode);
+        showToast(ThemeController.instance.darkMode
+            ? 'Dark mode enabled'
+            : 'Emerald light mode enabled');
 
       case ResetDemoDataEvent():
         VaultFeedback.medium();
@@ -719,6 +726,7 @@ class VaultController extends ChangeNotifier {
 
   @override
   void dispose() {
+    ThemeController.instance.removeListener(_onThemeChanged);
     _toastTimer?.cancel();
     _copyTimer?.cancel();
     super.dispose();

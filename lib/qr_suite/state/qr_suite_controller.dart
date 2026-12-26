@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../core/feedback_helper.dart';
 import '../core/qr_codec.dart';
 import '../../core/events/sutradhaar_event_bus.dart';
+import '../../core/theme/theme_controller.dart';
 
 class ToastMessage {
   final String message;
@@ -22,9 +23,9 @@ class ToastMessage {
 
 class QrSuiteController extends ChangeNotifier {
   static const String _historyPrefsKey = 'qr_suite_history_v1';
-  static const String _darkModePrefsKey = 'qr_suite_dark_mode_v1';
 
-  bool darkMode = false;
+  bool get darkMode => ThemeController.instance.darkMode;
+  set darkMode(bool value) => ThemeController.instance.setDarkMode(value);
   AppTab activeTab = AppTab.generate;
   QrMode qrMode = QrMode.upi;
 
@@ -98,15 +99,8 @@ class QrSuiteController extends ChangeNotifier {
   Future<void> _loadPersistedState() async {
     try {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
-      final globalRaw = prefs.getString('sutradhaar_settings_v1');
-      if (globalRaw != null && globalRaw.isNotEmpty) {
-        final g = jsonDecode(globalRaw);
-        if (g is Map && g['colorMode'] != null) {
-          darkMode = g['colorMode'] == 'dark';
-        }
-      } else {
-        darkMode = prefs.getBool(_darkModePrefsKey) ?? false;
-      }
+      await ThemeController.instance.load();
+      ThemeController.instance.addListener(_onThemeChanged);
       final String? rawList = prefs.getString(_historyPrefsKey);
       if (rawList != null && rawList.isNotEmpty) {
         final List<dynamic> decoded = jsonDecode(rawList) as List<dynamic>;
@@ -131,11 +125,12 @@ class QrSuiteController extends ChangeNotifier {
 
   void toggleDarkMode() {
     FeedbackHelper.selection();
-    darkMode = !darkMode;
+    ThemeController.instance.setDarkMode(!ThemeController.instance.darkMode);
     notifyListeners();
-    SharedPreferences.getInstance().then((prefs) {
-      prefs.setBool(_darkModePrefsKey, darkMode);
-    }).catchError((_) {});
+  }
+
+  void _onThemeChanged() {
+    notifyListeners();
   }
 
   void setActiveTab(AppTab tab) {
@@ -551,6 +546,7 @@ class QrSuiteController extends ChangeNotifier {
 
   @override
   void dispose() {
+    ThemeController.instance.removeListener(_onThemeChanged);
     _toastTimer?.cancel();
     _scanFlashTimer?.cancel();
     super.dispose();

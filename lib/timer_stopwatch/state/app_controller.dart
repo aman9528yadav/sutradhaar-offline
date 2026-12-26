@@ -7,6 +7,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import '../models/timer_models.dart';
 import '../services/feedback_service.dart';
 import '../background/background_service_manager.dart';
+import '../../core/theme/theme_controller.dart';
 
 class AppController extends ChangeNotifier {
   static const String storageKey = 'sutradhaar_timer_stopwatch_v2';
@@ -19,7 +20,7 @@ class AppController extends ChangeNotifier {
   Timer? _pixelShiftTimer;
   Timer? _preStartTimer;
 
-  bool darkMode = false;
+  bool get darkMode => ThemeController.instance.darkMode;
   AppMode mode;
   bool muted = false;
   ChimeTone chimeTone = ChimeTone.bell;
@@ -91,17 +92,8 @@ class AppController extends ChangeNotifier {
       final raw = _prefs?.getString(storageKey);
       if (raw != null && raw.isNotEmpty) {
         final loaded = PersistedAppSettings.decode(raw);
-        final globalRaw = _prefs?.getString('sutradhaar_settings_v1');
-        if (globalRaw != null && globalRaw.isNotEmpty) {
-          final g = jsonDecode(globalRaw);
-          if (g is Map && g['colorMode'] != null) {
-            darkMode = g['colorMode'] == 'dark';
-          } else {
-            darkMode = loaded.darkMode;
-          }
-        } else {
-          darkMode = loaded.darkMode;
-        }
+        await ThemeController.instance.load();
+        ThemeController.instance.addListener(_onThemeChanged);
         mode = initialMode ?? loaded.mode;
         muted = loaded.muted;
         chimeTone = loaded.chimeTone;
@@ -340,9 +332,13 @@ class AppController extends ChangeNotifier {
   }
 
   void toggleDarkMode() {
-    darkMode = !darkMode;
+    ThemeController.instance.setDarkMode(!ThemeController.instance.darkMode);
     feedback.hapticSelection();
     _persist();
+    notifyListeners();
+  }
+
+  void _onThemeChanged() {
     notifyListeners();
   }
 
@@ -927,6 +923,7 @@ class AppController extends ChangeNotifier {
 
   @override
   void dispose() {
+    ThemeController.instance.removeListener(_onThemeChanged);
     bgManager.dispose();
     _ticker?.cancel();
     _toastTimer?.cancel();
